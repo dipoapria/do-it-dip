@@ -5,7 +5,7 @@ import {
   createIcons, House, ChartPie, Wallet as WalletIcon, Settings as SettingsIcon, Plus, Sparkles, BookOpen, ChevronDown, Eye, EyeOff,
   ArrowDownLeft, ArrowUpRight, ArrowDown, ArrowRight, Keyboard, Utensils, Fuel, ShoppingBag, Zap, HeartPulse, GraduationCap,
   HandHeart, LayoutGrid, Briefcase, Gift, Coins, ArrowLeftRight, Landmark, Smartphone, Banknote, ChevronLeft, ChevronRight,
-  PiggyBank, TrendingUp, TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, Delete, Copy, Trash2, Lock, Tags,
+  PiggyBank, TrendingUp, TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Delete, Copy, Trash2, Lock, Tags,
   CloudUpload, Download, Upload, MonitorSmartphone, Sun, Moon, User, Laptop, Store, Users, Layers, Pointer, Pencil, Palette,
   Presentation, Minimize, Flame, Clapperboard, Camera, ImagePlus, FileSpreadsheet, ScanLine, Receipt, KeyRound, TriangleAlert, RotateCcw,
   ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock,
@@ -41,7 +41,7 @@ const ICONS = {
   House, ChartPie, Wallet: WalletIcon, Settings: SettingsIcon, Plus, Sparkles, BookOpen, ChevronDown, Eye, EyeOff, ArrowDownLeft,
   ArrowUpRight, ArrowDown, ArrowRight, Keyboard, Utensils, Fuel, ShoppingBag, Zap, HeartPulse, GraduationCap, HandHeart, LayoutGrid,
   Briefcase, Gift, Coins, ArrowLeftRight, Landmark, Smartphone, Banknote, ChevronLeft, ChevronRight, PiggyBank, TrendingUp,
-  TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, Delete, Copy, Trash2, Lock, Tags, CloudUpload, Download, Upload,
+  TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Delete, Copy, Trash2, Lock, Tags, CloudUpload, Download, Upload,
   MonitorSmartphone, Sun, Moon, User, Laptop, Store, Users, Layers, Pointer, Pencil, Palette, Presentation, Minimize, Flame, Clapperboard,
   Camera, ImagePlus, FileSpreadsheet, ScanLine, Receipt, KeyRound, TriangleAlert, RotateCcw,
   ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock,
@@ -67,7 +67,11 @@ function onEnd(anim, ms, fn) { let done = false; const go = () => { if (done) re
 const clearTimers = () => { S.timers.forEach(clearTimeout); S.timers = []; };
 
 const TX = () => store.bookTxs();
-const WL = () => store.bookWallets().slice().sort((a, b) => a.order - b.order);
+/** Everyday wallets (securities cash is investment money: shown under Investasi, not in these totals). */
+const WL = () => store.bookWallets().filter((w) => w.group !== 'Sekuritas').sort((a, b) => a.order - b.order);
+/** Cash accounts at securities companies (RDN), e.g. "IPOT". */
+const BRK = () => store.data.wallets.filter((w) => w.group === 'Sekuritas').sort((a, b) => a.order - b.order);
+const brokerCash = () => BRK().reduce((s, w) => s + bal(w), 0);
 const BK = () => store.curBook();
 const isPersonal = () => BK() === 'pribadi';
 const OUTC = () => catsFor(BK(), false);
@@ -93,7 +97,7 @@ function defaults() {
   const cash = (ws.find((w) => w.group === 'Tunai') || ws.find((w) => w.group === 'E-wallet') || ws[0] || GHOST('x')).id;
   return { bank, cash };
 }
-const ctx = () => ({ today: T(), learned: store.data.learned, wallets: WL().map((w) => ({ id: w.id, aliases: w.aliases?.length ? w.aliases : [w.name.toLowerCase()] })), defaults: defaults(), kw: BOOK_KW[BK()] || [], hist: histMap() });
+const ctx = () => ({ today: T(), learned: store.data.learned, wallets: [...WL(), ...BRK()].map((w) => ({ id: w.id, aliases: w.aliases?.length ? w.aliases : [w.name.toLowerCase()] })), defaults: defaults(), kw: BOOK_KW[BK()] || [], hist: histMap() });
 /* derived from all transactions, rebuilt only when the data changed */
 let HC = null, HCrev = -1, UC = null, UCrev = -1;
 /** Words that keep ending up in one subcategory (only transactions saved since learning started). */
@@ -110,7 +114,9 @@ function subsOrd(k) { const c = subCounts(); return CATS[k].subs.map((s, i) => (
 const subTools = (k, where, i = '') => `<button class="chip add" data-a="subNew" data-cat="${k}" data-w="${where}" data-i="${i}"><i data-lucide="plus"></i>Sub baru</button><button class="chip add" data-a="catManage" data-cat="${k}"><i data-lucide="settings-2"></i>Kelola</button>`;
 const subChip = (k, sb, on, attrs) => `<button class="chip ${on ? 'on' : ''}" ${attrs} data-lp="sub" data-cat="${k}" data-sub="${esc(sb)}">${esc(sb)}</button>`;
 function tfNote(p) {
-  const to = W(p.to);
+  const to = W(p.to), from = W(p.wallet);
+  if (to.group === 'Sekuritas') return `Isi kas ${to.name}`;
+  if (from.group === 'Sekuritas') return `Tarik dana ${from.name}`;
   if (p.note === 'Tarik tunai') return to.group === 'Tunai' ? 'Tarik tunai' : `Tarik ke ${to.name}`;
   if (p.note === 'Tabungan') return `Tabungan ke ${to.name}`;
   return to.group === 'E-wallet' ? `Isi saldo ${to.name}` : `Transfer ke ${to.name}`;
@@ -268,7 +274,7 @@ function insights(mk, st, months) {
       : { c: r <= 0.3 ? '#10B981' : r <= 0.4 ? '#F0A010' : '#F43F5E', i: 'hand-coins', t: `Cicilan ${pct(r)} dari pemasukan`, d: r <= 0.3 ? `${rp(inst)}/bulan, masih di bawah batas aman 30%. Hindari menambah cicilan baru sampai ada yang lunas.` : `${rp(inst)}/bulan, di atas batas aman 30%. Dahulukan melunasi utang berbunga tertinggi dan tunda cicilan baru.`, prog: Math.min(1, r / 0.5) });
   }
   if (isPersonal() && (store.data.debts.length || store.data.assets.length)) {
-    const nw = netWorth(totalBalance(), store.data.debts, TX(), invTotal().value);
+    const nw = netWorth(totalBalance(), store.data.debts, TX(), invTotal().value + brokerCash());
     out.push({ c: nw.net >= 0 ? '#13A894' : '#F43F5E', i: 'landmark', t: `Kekayaan bersih ${rp(nw.net)}`, d: `Saldo dompet ${rp(nw.cash)}${nw.invest ? ` + investasi ${rp(nw.invest)}` : ''} + piutang ${rp(nw.receivable)} − utang ${rp(nw.owed)}.` });
   }
   if (!out.length) return '<div class="empty">Catatan muncul setelah ada pemasukan dan pengeluaran tercatat.</div>';
@@ -1315,7 +1321,7 @@ function ring(p, c, size = 52, sw = 6, inner = '') {
   return `<span class="gring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="color-mix(in srgb,${c} 18%,transparent)" stroke-width="${sw}" fill="none"/><circle class="gval" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke="${c}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-dasharray="${(C * p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})" style="--full:${C.toFixed(1)}"/></svg>${inner}</span>`;
 }
 function planHTML() {
-  const nw = netWorth(totalBalance(), store.data.debts, TX(), invTotal().value), gs = GOALS(), ds = DEBTS(), free = freeCash();
+  const nw = netWorth(totalBalance(), store.data.debts, TX(), invTotal().value + brokerCash()), gs = GOALS(), ds = DEBTS(), free = freeCash();
   const show = S.wall, mask = (n) => (show ? money(n) : '<span class="m">Rp ••••••</span>');
   const goalRow = (g) => {
     const p = goalPct(g), need = monthlyNeed(g, T()), reached = goalLeft(g) === 0;
@@ -1431,14 +1437,15 @@ async function appRefresh(btn) {
   if (S.updateReady) { applyUpdate(); return; }
   if (btn) { btn.disabled = true; btn.innerHTML = '<i data-lucide="refresh-cw" class="spin"></i>Menyegarkan…'; icons(); }
   const reg = window.__dipSW;
-  if (reg && navigator.onLine) { try { await reg.update(); await waitInstalled(reg, 8000); } catch { /* offline or blocked */ } }
+  let checked = false;
+  if (reg && navigator.onLine) { try { await reg.update(); await waitInstalled(reg, 8000); checked = true; } catch { /* offline or blocked: say so below */ } }
   if (reg?.waiting) { S.updateReady = true; applyUpdate(); return; }
   const jobs = [partnerPoll(true), refreshPrices(false)];
   if (cloudOn()) jobs.push(syncNow(false)); else runRecurring();
   await Promise.allSettled(jobs);
   S.rfAt = Date.now(); refresh();
   const c = $('rfCard'); if (c) { c.innerHTML = refreshInner(); icons(); }
-  toast(navigator.onLine ? 'Sudah versi terbaru · data disegarkan' : 'Sedang offline · data di HP ini sudah yang terbaru');
+  toast(!navigator.onLine ? 'Sedang offline · data di HP ini sudah yang terbaru' : checked || !reg ? 'Sudah versi terbaru · data disegarkan' : 'Data disegarkan · versi baru belum bisa diperiksa, coba lagi nanti');
 }
 
 /* ================= categories per receipt item ================= */
@@ -1908,7 +1915,7 @@ const sgn = (v) => (v < 0 ? '−' : '+') + rp(Math.abs(v));
 /** Wallets with something new since their last check come first; quiet ones are confirmed together at the end. */
 function rcPlan(only) {
   if (only) return { list: [only], rest: [] };
-  const ws = WL().map((w) => w.id), moved = ws.filter((id) => !rcSince(id) || rcMoved(id) > 0);
+  const ws = [...WL(), ...BRK()].map((w) => w.id), moved = ws.filter((id) => !rcSince(id) || rcMoved(id) > 0);
   return { list: moved, rest: ws.filter((id) => !moved.includes(id)) };
 }
 function sRecon(opts = {}) {
@@ -2384,9 +2391,79 @@ function invHTML() {
     <div class="nw-rows"><span>Modal yang ditanam</span><b>${mask(money(tot.cost))}</b><span>Untung/rugi berjalan</span><b class="${tot.gain >= 0 ? 'in' : 'out'}">${mask(`<span class="m">${signed(tot.gain)}${pctSigned(tot.gainPct)}</span>`)}</b>
       ${tot.realized ? `<span>Untung/rugi dari penjualan</span><b class="${tot.realized >= 0 ? 'in' : 'out'}">${mask(`<span class="m">${signed(tot.realized)}</span>`)}</b>` : ''}${tot.income ? `<span>Dividen, kupon, bunga</span><b class="in">${mask(`<span class="m">+${rp(tot.income)}</span>`)}</b>` : ''}</div></div>` : ''}
   <div class="inv-types"><small>Tampilkan:</small>${ALL_TYPES.map((k) => `<button class="chip cat ${shown.includes(k) ? 'on' : 'off'}" style="--c:${ASSET_TYPES[k].c}" data-a="invType" data-v="${k}" aria-pressed="${shown.includes(k)}"><i data-lucide="${shown.includes(k) ? 'eye' : 'eye-off'}"></i>${ASSET_TYPES[k].n}</button>`).join('')}</div>
+  ${brkHTML(show, mask)}
   ${rows.length ? `<div class="list">${rows.map(row).join('')}</div>` : all.length ? '<div class="empty-card">Semua aset ada di jenis yang sedang disembunyikan.</div>' : '<div class="empty-card"><b>Belum ada investasi</b>Catat saham, reksadana, obligasi, emas, deposito, atau kripto. Membeli tidak dihitung pengeluaran: uangnya berpindah dari dompet menjadi aset.</div>'}
   ${hiddenN && rows.length ? `<p class="form-note" style="margin:8px 2px 0">${hiddenN} aset di jenis yang disembunyikan tidak ikut dihitung di kartu ini (tetap masuk kekayaan bersih).</p>` : ''}
   <div class="btn-row" style="margin-top:10px"><button class="btn2 dash" style="margin:0" data-a="assetNew"><i data-lucide="plus"></i>Tambah aset</button>${stale ? `<button class="btn2 dash" style="margin:0" data-a="invPrices" id="invPricesBtn"><i data-lucide="refresh-cw"></i>Perbarui harga saham</button>` : ''}</div>`;
+}
+/** Cash at securities companies: what was transferred there and not spent on shares yet. */
+function brkHTML(show, mask) {
+  const bs = BRK();
+  if (!bs.length) return `<div class="brk-cta"><span class="ic" style="--c:#0EA5E9"><i data-lucide="chart-candlestick"></i></span><div><b>Beli saham lewat sekuritas?</b><small>Catat kas di sekuritas (mis. IPOT), supaya uang yang belum dibelikan saham tetap tercatat dan saldo bank tetap pas.</small></div><button class="btn2 primaryish" data-a="brkNew"><i data-lucide="plus"></i>Hubungkan sekuritas</button></div>`;
+  return `<div class="brk-list">${bs.map((w) => { const n = ASSETS().filter((a) => a.broker === w.id).length;
+    return `<div class="brk-card" style="--c:${w.color}"><div class="brk-top"><span class="ic"><i data-lucide="chart-candlestick"></i></span><div><b>Kas ${esc(w.name)}</b><small>belum dibelikan${n ? ` · ${n} aset` : ''}</small></div><b class="m">${mask(rp(bal(w)))}</b><button class="icon-btn" data-a="brkEdit" data-id="${w.id}" aria-label="Ubah ${esc(w.name)}"><i data-lucide="pencil"></i></button></div>
+      <div class="btn-row"><button class="btn2" data-a="brkMove" data-id="${w.id}" data-v="in"><i data-lucide="arrow-down-to-line"></i>Isi kas</button><button class="btn2" data-a="brkMove" data-id="${w.id}" data-v="out"><i data-lucide="arrow-up-from-line"></i>Tarik ke bank</button></div></div>`; }).join('')}
+    <button class="brk-add" data-a="brkNew"><i data-lucide="plus"></i>Tambah sekuritas lain</button></div>`;
+}
+/* connect / edit a securities company */
+const BRK_NAMES = ['IPOT', 'Ajaib', 'Stockbit', 'Bibit', 'Mirae Asset', 'BIONS', 'MOST', 'Pluang'];
+const BRK_ALIAS = { ipot: ['ipot', 'indo premier', 'indopremier'], 'mirae asset': ['mirae'], most: ['most', 'mandiri sekuritas'], bions: ['bions', 'bni sekuritas'] };
+let BF2 = null;
+function bfInner() {
+  const w = BF2.id ? W(BF2.id) : null, used = BF2.id ? ALLTX().filter((t) => t.wallet === BF2.id || t.to === BF2.id).length : 0;
+  return `<span class="lab">Nama sekuritas</span><div class="hscroll">${BRK_NAMES.map((n) => `<button class="chip ${BF2.name === n ? 'on' : ''}" data-a="brkPick" data-v="${n}">${n}</button>`).join('')}</div>
+    <input class="field" id="brkName" maxlength="20" value="${esc(BF2.name)}" placeholder="atau ketik nama lain" autocomplete="off">
+    <span class="lab">${w ? 'Saldo awal kas' : 'Kas di aplikasi sekuritas saat ini'}</span><input class="field amt-field" id="brkInit" inputmode="numeric" value="${BF2.init ? fmtN(BF2.init) : ''}" placeholder="Rp0" autocomplete="off">
+    <p class="form-note" style="margin-top:-4px">${w ? 'Saldo kas sebelum transaksi pertama yang dicatat di aplikasi ini.' : 'Lihat angka kas/RDN di aplikasi sekuritas, lalu isi di sini. Mulai sekarang, transfer ke sekuritas dicatat sebagai Isi kas, dan pembelian saham dibayar dari kas ini.'}</p>
+    ${!w && ASSETS().some((a) => a.type === 'saham' && !a.broker) ? `<label class="bf-assign"><input type="checkbox" id="brkAssign" checked> Semua saham saya dibeli lewat sekuritas ini</label>` : ''}
+    <button class="primary" data-a="brkSave"><i data-lucide="check"></i>${w ? 'Simpan' : 'Hubungkan'}</button>
+    ${w ? (used ? `<p class="form-note">Kas ini sudah punya ${used} transaksi, jadi tidak bisa dihapus.</p>` : '<button class="danger" data-a="brkDel">Hapus sekuritas ini</button>') : ''}`;
+}
+function sBrkForm(id) {
+  const w = id ? W(id) : null;
+  BF2 = { id: id || null, name: w ? w.name : BRK().length ? '' : 'IPOT', init: w ? w.init : 0 };
+  sheetKey = 'brk'; openSheet(w ? `Ubah ${w.name}` : 'Hubungkan sekuritas', `<div id="brkBody">${bfInner()}</div>`);
+}
+function bfSave() {
+  const name = ($('brkName')?.value || BF2.name || '').trim().replace(/\s+/g, ' '), init = Number(digitsOnly($('brkInit')?.value || '')) || 0;
+  if (!name) { toast('Isi nama sekuritasnya'); return; }
+  const low = name.toLowerCase(), old = BF2.id ? W(BF2.id) : null;
+  if (BRK().some((w) => w.id !== BF2.id && w.name.toLowerCase() === low)) { toast('Sekuritas itu sudah ada'); return; }
+  const aliases = Array.from(new Set([low, `kas ${low}`, `rdn ${low}`, ...(BRK_ALIAS[low] || []), ...(BRK().length || old ? [] : ['rdn', 'sekuritas'])]));
+  const w = old ? { ...old, name, short: name.slice(0, 4).toUpperCase(), init, aliases } : { id: store.newWalletId(), name, short: name.slice(0, 4).toUpperCase(), group: 'Sekuritas', color: ['#0EA5E9', '#6366F1', '#16A34A', '#F59E0B'][BRK().length % 4], init, order: 90 + BRK().length, aliases, book: 'pribadi' };
+  store.saveWallet(w);
+  if (!old && $('brkAssign')?.checked) for (const a of ASSETS()) if (a.type === 'saham' && !a.broker) store.saveAsset({ ...a, broker: w.id });
+  closeSheet(); refresh(); toast(old ? 'Sekuritas disimpan' : `Kas ${name} tercatat ${rp(init)}`);
+}
+/* move money in or out of a securities cash account */
+let BM = null;
+function bmInner() {
+  const k = W(BM.id), others = WL(), mem = BM.wallet ? store.routeFee(BM.dir === 'in' ? BM.wallet : BM.id, BM.dir === 'in' ? BM.id : BM.wallet) : null;
+  return `<p class="confirm-text" style="margin-top:0">${BM.dir === 'in' ? `Uang yang Anda transfer ke rekening dana (RDN) ${esc(k.name)}.` : `Uang yang Anda tarik dari ${esc(k.name)} kembali ke rekening Anda.`} Kas ${esc(k.name)} sekarang <b>${rp(bal(k))}</b>.</p>
+    <span class="lab">Jumlah</span><input class="field amt-field" id="brkAmt" inputmode="numeric" placeholder="Rp0" autocomplete="off" value="${BM.amt ? fmtN(BM.amt) : ''}">
+    <span class="lab">${BM.dir === 'in' ? 'Dari' : 'Ke'}</span><div class="hscroll">${others.map((w) => `<button class="chip ${BM.wallet === w.id ? 'on' : ''}" data-a="brkWal" data-v="${w.id}"><i data-lucide="${WALLET_ICON[w.group]}"></i>${esc(w.name)}</button>`).join('')}</div>
+    <span class="lab">Biaya admin transfer (opsional)${mem ? ' <em class="lab-note">· biasa untuk rute ini</em>' : ''}</span><input class="field" id="brkFee" inputmode="numeric" placeholder="Rp0" autocomplete="off" value="${BM.fee ?? mem ?? ''}">
+    <span class="lab">Tanggal</span><input class="field" type="date" id="brkDate" value="${BM.date || T()}" max="${T()}">
+    <button class="primary" data-a="brkMoveSave"><i data-lucide="check"></i>${BM.dir === 'in' ? 'Catat isi kas' : 'Catat penarikan'}</button>`;
+}
+function sBrkMove(id, dir, amt = 0) {
+  BM = { id, dir, wallet: dir === 'in' ? defaults().bank : defaults().bank, amt, fee: null, date: T(), back: null };
+  sheetKey = 'bm'; openSheet(dir === 'in' ? `Isi kas ${W(id).name}` : `Tarik dari ${W(id).name}`, `<div id="brkMoveBody">${bmInner()}</div>`);
+  later(350, () => $('brkAmt')?.focus());
+}
+function bmRead() { BM.amt = Number(digitsOnly($('brkAmt')?.value || '')) || 0; const f = $('brkFee')?.value; BM.fee = f === '' || f === undefined ? null : Number(digitsOnly(f)) || 0; BM.date = $('brkDate')?.value || T(); }
+function bmSave() {
+  bmRead(); const k = W(BM.id);
+  if (!BM.amt) { toast('Isi jumlahnya dulu'); return; }
+  if (!BM.wallet) { toast(BM.dir === 'in' ? 'Pilih dompet asalnya' : 'Pilih rekening tujuannya'); return; }
+  if (BM.dir === 'out' && BM.amt > bal(k)) { toast(`Kas ${k.name} hanya ${rp(bal(k))}`); return; }
+  const from = BM.dir === 'in' ? BM.wallet : BM.id, to = BM.dir === 'in' ? BM.id : BM.wallet, date = BM.date > T() ? T() : BM.date;
+  const t = store.addTx({ date, type: 'tf', cat: null, sub: null, amount: BM.amt, wallet: from, to, note: tfNote({ note: 'Transfer', wallet: from, to }) });
+  const fee = BM.fee ?? store.routeFee(from, to) ?? 0;
+  if (fee > 0) { store.setFee(t.id, fee); if (store.routeFee(from, to) == null) store.rememberFee(from, to, fee); }
+  markFresh([t]); const back = BM.back; closeSheet(); refresh();
+  toast(BM.dir === 'in' ? `Kas ${k.name} bertambah ${rp(BM.amt)}` : `${rp(BM.amt)} ditarik ke ${W(to).name}`);
+  if (back) later(320, () => { IF = { ...IF, wallet: back.broker }; sAsset(back.id); });
 }
 function redrawInv() { const el = $('invSec'); if (el) { el.innerHTML = invHTML(); icons(); } const ps = $('planSec'); if (ps) { ps.innerHTML = planHTML(); icons(); } }
 
@@ -2399,6 +2476,7 @@ function afInner() {
     : `<span class="lab">Nama</span><input class="field" id="afName" maxlength="32" value="${esc(AF.name)}" placeholder="${t.hint}" autocomplete="off">`}
     <span class="lab">Harga sekarang per ${t.lot ? 'lembar' : t.unit}${AF.type === 'saham' ? ' (kosongkan untuk diambil otomatis)' : ''}</span><input class="field" id="afPrice" inputmode="decimal" value="${AF.price ? String(AF.price).replace('.', ',') : ''}" placeholder="0" autocomplete="off">
     ${AF.type === 'deposito' || AF.type === 'obligasi' ? '<p class="form-note" style="margin-top:-4px">Untuk deposito dan obligasi, paling mudah: isi harga 1 dan catat pokoknya sebagai jumlah unit (mis. 10.000.000 unit × Rp1).</p>' : ''}
+    ${BRK().length ? `<span class="lab">Dibeli lewat</span><div class="hscroll">${BRK().map((w) => `<button class="chip ${AF.broker === w.id ? 'on' : ''}" data-a="afBroker" data-v="${w.id}"><i data-lucide="chart-candlestick"></i>${esc(w.name)}</button>`).join('')}<button class="chip ${!AF.broker ? 'on' : ''}" data-a="afBroker" data-v=""><i data-lucide="wallet"></i>Langsung dari dompet</button></div>` : ''}
     <button class="primary" data-a="afSave"><i data-lucide="check"></i>${AF.id ? 'Simpan' : 'Tambah aset'}</button>
     ${AF.id ? '<button class="danger" data-a="afDelete">Hapus aset ini</button>' : ''}`;
 }
@@ -2406,7 +2484,7 @@ function afRead() { AF.name = ($('afName')?.value || '').trim(); AF.code = ($('a
 function afDraw() { const b = $('afBody'); if (b) { b.innerHTML = afInner(); icons(); } }
 function sAssetForm(id) {
   const a = id ? ASSETS().find((x) => x.id === id) : null;
-  AF = a ? { ...a } : { id: null, type: (invShown()[0] || 'saham'), name: '', code: '', price: 0 };
+  AF = a ? { ...a } : { id: null, type: (invShown()[0] || 'saham'), name: '', code: '', price: 0, broker: (invShown()[0] || 'saham') === 'saham' ? BRK()[0]?.id || '' : '' };
   openSheet(a ? 'Ubah aset' : 'Aset investasi baru', `<div id="afBody">${afInner()}</div>`);
   if (!a) later(350, () => ($('afCode') || $('afName'))?.focus());
 }
@@ -2414,10 +2492,11 @@ let IF = null; // trade form: { id, mode: 'buy' | 'sell' | 'income', wallet }
 function sAsset(id) {
   const a = ASSETS().find((x) => x.id === id); if (!a) return;
   const t = ASSET_TYPES[a.type], p = position(a, ALLTX()), list = sorted(ALLTX().filter((x) => x.inv === a.id));
-  if (!IF || IF.id !== id) IF = { id, mode: 'buy', wallet: defaults().bank };
+  const brk = a.broker && W(a.broker).group === 'Sekuritas' ? W(a.broker) : null;
+  if (!IF || IF.id !== id) IF = { id, mode: 'buy', wallet: brk ? brk.id : defaults().bank };
   if (IF.mode === 'sell' && !p.units) IF.mode = 'buy';
   const m = IF.mode, lotNote = t.lot ? ` (1 lot = ${t.lot} lembar)` : '';
-  const wchips = (extra) => `<div class="hscroll">${WL().map((w) => `<button class="chip ${IF.wallet === w.id ? 'on' : ''}" data-a="ifWallet" data-v="${w.id}"><i data-lucide="${WALLET_ICON[w.group]}"></i>${esc(w.name)}</button>`).join('')}${extra || ''}</div>`;
+  const wchips = (extra, only) => `<div class="hscroll">${(only || [...(brk ? [brk] : []), ...WL()]).map((w) => `<button class="chip ${IF.wallet === w.id ? 'on' : ''}" data-a="ifWallet" data-v="${w.id}"><i data-lucide="${WALLET_ICON[w.group]}"></i>${w.group === 'Sekuritas' ? `Kas ${esc(w.name)} · ${rp(bal(w))}` : esc(w.name)}</button>`).join('')}${extra || ''}</div>`;
   sheetKey = 'asset:' + id;
   openSheet(a.name, `<div class="det-top"><span class="ic" style="--c:${t.c}"><i data-lucide="${t.i}"></i></span><div class="a">${money(p.value)}</div>
       <p>${p.units ? `${unitsLabel(a, p.units)} · <span class="${p.gain >= 0 ? 'up' : 'down'}">${signed(p.gain)}${pctSigned(p.gainPct)}</span>` : 'Tidak ada kepemilikan saat ini'}</p></div>
@@ -2434,11 +2513,11 @@ function sAsset(id) {
     : `<span class="lab">Jumlah ${t.unit}${lotNote}${m === 'sell' ? ` · dimiliki ${unitsLabel(a, p.units)}` : ''}</span><input class="field" id="ifUnits" inputmode="decimal" placeholder="0" autocomplete="off">
       <span class="lab">Harga ${m === 'buy' ? 'beli' : 'jual'} per ${t.lot ? 'lembar' : t.unit}</span><input class="field" id="ifPrice" inputmode="decimal" value="${a.price ? String(a.price).replace('.', ',') : ''}" placeholder="0" autocomplete="off">
       <span class="lab">Biaya ${m === 'buy' ? 'beli' : 'jual + pajak'} (opsional)</span><input class="field" id="ifFee" inputmode="numeric" placeholder="0" autocomplete="off">
-      <span class="lab">${m === 'buy' ? 'Dibayar dari' : 'Hasil masuk ke'}</span>${wchips(m === 'buy' ? `<button class="chip ${IF.wallet === '' ? 'on' : ''}" data-a="ifWallet" data-v=""><i data-lucide="archive"></i>Sudah dimiliki sebelumnya</button>` : '')}
+      <span class="lab">${m === 'buy' ? 'Dibayar dari' : 'Hasil masuk ke'}</span>${wchips(m === 'buy' ? `<button class="chip ${IF.wallet === '' ? 'on' : ''}" data-a="ifWallet" data-v=""><i data-lucide="archive"></i>Sudah dimiliki sebelumnya</button>` : '', m === 'buy' && brk ? [brk] : null)}
       ${m === 'buy' && IF.wallet === '' ? '<p class="form-note" style="margin-top:-4px">Untuk investasi yang sudah ada sebelum memakai aplikasi: dicatat sebagai kepemilikan tanpa mengurangi saldo dompet mana pun.</p>' : ''}`}
     <input class="field" type="date" id="ifDate" value="${T()}" max="${T()}" aria-label="Tanggal">
     <p class="form-note" id="ifSum"></p>
-    <button class="primary" data-a="ifSave" data-id="${a.id}"><i data-lucide="check"></i>${m === 'buy' ? 'Catat pembelian' : m === 'sell' ? 'Catat penjualan' : 'Catat penerimaan'}</button>
+    <button class="primary" id="ifSaveBtn" data-a="ifSave" data-id="${a.id}"><i data-lucide="check"></i>${m === 'buy' ? 'Catat pembelian' : m === 'sell' ? 'Catat penjualan' : 'Catat penerimaan'}</button>
     ${list.length ? `<div class="sec-h"><h3>Riwayat</h3><small>${list.length} transaksi</small></div>${grouped(list)}` : ''}
     <div class="btn-row" style="margin-top:12px"><button class="btn2" data-a="assetEdit" data-id="${a.id}"><i data-lucide="pencil"></i>Ubah aset</button></div>`);
   later(60, () => placePill($('ifSeg')));
@@ -2447,7 +2526,12 @@ function ifSum() {
   const el = $('ifSum'); if (!el || !IF || IF.mode === 'income') return;
   const a = ASSETS().find((x) => x.id === IF.id); if (!a) return;
   const t = ASSET_TYPES[a.type], u = num($('ifUnits')?.value) * (t.lot || 1), pr = num($('ifPrice')?.value), fee = Number(digitsOnly($('ifFee')?.value || '')) || 0;
-  el.innerHTML = u && pr ? `${IF.mode === 'buy' ? 'Total dibayar' : 'Total diterima'}: <b>${rp(IF.mode === 'buy' ? u * pr + fee : Math.max(0, u * pr - fee))}</b>${t.lot ? ` · ${u.toLocaleString('id-ID')} lembar` : ''}` : '';
+  const total = IF.mode === 'buy' ? u * pr + fee : Math.max(0, u * pr - fee), k = IF.mode === 'buy' && IF.wallet && W(IF.wallet).group === 'Sekuritas' ? W(IF.wallet) : null;
+  const short = k && u && pr ? Math.round(total - bal(k)) : 0;
+  el.innerHTML = (u && pr ? `${IF.mode === 'buy' ? 'Total dibayar' : 'Total diterima'}: <b>${rp(total)}</b>${t.lot ? ` · ${u.toLocaleString('id-ID')} lembar` : ''}` : '')
+    + (k && u && pr ? (short > 0 ? `<span class="brk-short"><i data-lucide="triangle-alert"></i>Kas ${esc(k.name)} ${rp(bal(k))}, kurang ${rp(short)}. Isi kas dulu, baru catat pembeliannya.<button class="btn2" data-a="brkMove" data-id="${k.id}" data-v="in" data-amt="${short}" data-back="${a.id}"><i data-lucide="arrow-down-to-line"></i>Isi kas ${rp(short)}</button></span>` : `<span class="brk-ok">Sisa kas ${esc(k.name)} setelah beli: <b>${rp(bal(k) - total)}</b></span>`) : '');
+  icons();
+  const b = $('ifSaveBtn'); if (b) b.disabled = short > 0;
 }
 /** Latest prices for all shares with a ticker (through the stock-price Edge Function); manual prices stay as backup. */
 async function refreshPrices(manual) {
@@ -2690,6 +2774,7 @@ function bindEvents() {
     if (e.key === 'Enter' && e.target.id === 'rcReal') { e.preventDefault(); const b = $('rcGo'); if (b && !b.disabled) b.click(); return; }
     if (e.key === 'Enter' && e.target.id === 'rcNl') { e.preventDefault(); rcAdd(); return; }
     if (e.key === 'Enter' && e.target.id === 'cfSub') { e.preventDefault(); cfAddSub(); return; }
+    if (e.key === 'Enter' && (e.target.id === 'brkAmt' || e.target.id === 'brkFee')) { e.preventDefault(); bmSave(); return; }
     if (e.key === 'Enter' && e.target.id === 'sbName') { e.preventDefault(); sbRename(); return; }
     if (e.key === 'Enter' && e.target.id === 'sbWord') { e.preventDefault(); sbWordAdd(); return; }
     if (e.key === 'Enter' && e.target.id === 'snName') { e.preventDefault(); $('snWords')?.focus(); return; }
@@ -3195,8 +3280,8 @@ function onClick(e) {
       const name = AF.type === 'saham' ? (AF.name || AF.code) : AF.name;
       if (!name) { toast('Isi namanya dulu'); $('afName')?.focus(); break; }
       const old = AF.id ? ASSETS().find((x) => x.id === AF.id) : null;
-      const a = old ? { ...old, name, code: AF.code, price: AF.price || old.price, priceAt: AF.price && AF.price !== old.price ? new Date().toISOString() : old.priceAt }
-        : { id: store.newRuleId(), type: AF.type, name, code: AF.type === 'saham' ? AF.code : '', price: AF.price || 0, priceAt: AF.price ? new Date().toISOString() : '', createdAt: Date.now() };
+      const a = old ? { ...old, name, code: AF.code, price: AF.price || old.price, priceAt: AF.price && AF.price !== old.price ? new Date().toISOString() : old.priceAt, broker: AF.broker || '' }
+        : { id: store.newRuleId(), type: AF.type, name, code: AF.type === 'saham' ? AF.code : '', price: AF.price || 0, priceAt: AF.price ? new Date().toISOString() : '', createdAt: Date.now(), broker: AF.broker || '' };
       store.saveAsset(a);
       if (!old && !(store.data.settings.investTypes || ALL_TYPES).includes(a.type)) store.setSetting('investTypes', [...invShown(), a.type]);
       refresh(); IF = null; sAsset(a.id); toast(old ? 'Aset disimpan' : `${name} ditambahkan. Catat pembelian pertamanya.`);
@@ -3208,14 +3293,14 @@ function onClick(e) {
     case 'invType': { const cur = invShown(), nx = cur.includes(d.v) ? cur.filter((k) => k !== d.v) : [...cur, d.v]; store.setSetting('investTypes', nx); redrawInv(); break; }
     case 'invPrices': refreshPrices(true); break;
     case 'ipSave': { const a = ASSETS().find((x) => x.id === d.id), v = num($('ipPrice')?.value); if (!a) break; if (!v) { toast('Isi harganya dulu'); break; } store.saveAsset({ ...a, price: v, priceAt: new Date().toISOString() }); refresh(); sAsset(a.id); toast('Harga diperbarui'); break; }
-    case 'ifMode': IF.mode = d.v; sAsset(IF.id); break;
+    case 'ifMode': { IF.mode = d.v; const ia = ASSETS().find((x) => x.id === IF.id); if (ia?.broker && W(ia.broker).group === 'Sekuritas' && (d.v === 'buy' || !IF.wallet)) IF.wallet = ia.broker; sAsset(IF.id); break; }
     case 'ifWallet': { IF.wallet = d.v; const keep = ['ifUnits', 'ifPrice', 'ifFee', 'ifAmt', 'ifDate'].map((k) => [k, $(k)?.value]); const sc = document.querySelector('#layer .sheet-body')?.scrollTop || 0; sAsset(IF.id); keep.forEach(([k, v]) => { if ($(k) && v !== undefined) $(k).value = v; }); const sb = document.querySelector('#layer .sheet-body'); if (sb) sb.scrollTop = sc; ifSum(); break; }
     case 'ifSave': {
       const a = ASSETS().find((x) => x.id === d.id); if (!a) break;
       const t = ASSET_TYPES[a.type], date = ($('ifDate')?.value || T()) > T() ? T() : $('ifDate')?.value || T();
       if (IF.mode === 'income') {
         const amt = Number(digitsOnly($('ifAmt')?.value || '')) || 0; if (!amt) { toast('Isi jumlahnya dulu'); $('ifAmt')?.focus(); break; }
-        markFresh([store.addTx(incomeTx(a, amt, IF.wallet || defaults().bank, date))]); refresh(); sAsset(a.id); toast(`${rp(amt)} dicatat sebagai pemasukan`); break;
+        markFresh([store.addTx(incomeTx(a, amt, IF.wallet || (a.broker && W(a.broker).group === 'Sekuritas' ? a.broker : defaults().bank), date))]); refresh(); sAsset(a.id); toast(`${rp(amt)} dicatat sebagai pemasukan`); break;
       }
       const units = num($('ifUnits')?.value) * (t.lot || 1), price = num($('ifPrice')?.value), fee = Number(digitsOnly($('ifFee')?.value || '')) || 0;
       if (!units) { toast(`Isi jumlah ${t.unit}-nya`); $('ifUnits')?.focus(); break; }
@@ -3223,17 +3308,28 @@ function onClick(e) {
       const p = position(a, ALLTX());
       if (IF.mode === 'sell') {
         if (units > p.units + 1e-9) { toast(`Maksimal ${unitsLabel(a, p.units)}`); break; }
-        if (!IF.wallet) IF.wallet = defaults().bank;
+        if (!IF.wallet) IF.wallet = (a.broker && W(a.broker).group === 'Sekuritas' ? a.broker : defaults().bank);
         const tx = sellTx(a, units, price, fee, IF.wallet, date), gain = tx.amount - p.avg * units;
         markFresh([store.addTx(tx)]); store.saveAsset({ ...a, price, priceAt: new Date().toISOString() });
         refresh(); sAsset(a.id); toast(`Terjual ${unitsLabel(a, units)} · ${gain >= 0 ? 'untung' : 'rugi'} ${rp(Math.abs(gain))}`);
       } else {
+        const kk = IF.wallet && W(IF.wallet).group === 'Sekuritas' ? W(IF.wallet) : null;
+        if (kk && units * price + fee > bal(kk) + 0.5) { toast(`Kas ${kk.name} kurang ${rp(Math.round(units * price + fee - bal(kk)))}. Isi kas dulu.`); break; }
         markFresh([store.addTx(buyTx(a, units, price, fee, IF.wallet, date))]);
         if (!a.price || date === T()) store.saveAsset({ ...a, price: a.price && date !== T() ? a.price : price, priceAt: new Date().toISOString() });
         refresh(); sAsset(a.id); toast(`Beli ${unitsLabel(a, units)} ${a.name} dicatat`);
       }
       break;
     }
+    case 'brkNew': sBrkForm(null); break;
+    case 'brkEdit': sBrkForm(d.id); break;
+    case 'brkPick': BF2.name = d.v; { const i = $('brkName'); if (i) i.value = d.v; } document.querySelectorAll('[data-a="brkPick"]').forEach((b) => b.classList.toggle('on', b.dataset.v === d.v)); break;
+    case 'brkSave': bfSave(); break;
+    case 'brkDel': { const w = W(BF2.id); sConfirm(`Hapus ${w.name}?`, 'Sekuritas ini belum punya transaksi, jadi aman dihapus.', 'Hapus', () => { for (const a of ASSETS()) if (a.broker === w.id) store.saveAsset({ ...a, broker: '' }); store.deleteWallet(w.id); closeSheet(); refresh(); toast('Sekuritas dihapus'); }); break; }
+    case 'brkMove': { const back = d.back ? { id: d.back, broker: d.id } : null; sBrkMove(d.id, d.v, Number(d.amt) || 0); if (back) BM.back = back; break; }
+    case 'brkWal': bmRead(); BM.wallet = d.v; BM.fee = null; { const b = $('brkMoveBody'); if (b) { b.innerHTML = bmInner(); icons(); } } break;
+    case 'brkMoveSave': bmSave(); break;
+    case 'afBroker': afRead(); AF.broker = d.v; afDraw(); break;
     case 'excel': sExport(); break;
     case 'exRange': EX.range = d.v; $('exBody').innerHTML = exInner(); icons(); placePill($('exRange')); break;
     case 'exGo': el.disabled = true; el.innerHTML = '<i data-lucide="hourglass"></i>Membuat file…'; icons(); exportExcel(exPeriod(EX.range)); break;

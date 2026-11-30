@@ -18,6 +18,8 @@ export interface Asset {
   /** When the price was last updated, ISO date-time, '' if never. */
   priceAt: string;
   createdAt: number;
+  /** Wallet id of the securities cash account it is bought through ('' or missing: paid straight from a wallet). */
+  broker?: string;
 }
 
 export interface TypeInfo { n: string; unit: string; c: string; i: string; hint: string; lot?: number; decimals: number }

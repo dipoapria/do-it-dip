@@ -21,7 +21,8 @@ const D = { mode: 'month', mk: null, year: null, cat: null, slide: 0, presenting
 const $ = (id) => document.getElementById(id);
 const T = () => todayStr();
 const TX = () => store.bookTxs();
-const WL = () => store.bookWallets().slice().sort((a, b) => a.order - b.order);
+const WL = () => store.bookWallets().filter((w) => w.group !== 'Sekuritas').sort((a, b) => a.order - b.order);
+const brokerCash = () => store.data.wallets.filter((w) => w.group === 'Sekuritas').reduce((s, w) => s + balance(ALL(), w), 0);
 const ALL = () => store.data.txs; // balances count every book
 const money = (n) => `<span class="m">${rp(n)}</span>`;
 const mshort = (n) => `<span class="m">${shortTxt(n)}</span>`;
@@ -173,7 +174,7 @@ function dayPanel(mk) {
 }
 function walletsStrip() {
   const ws = WL().map((w) => ({ w, b: balance(ALL(), w) })), tot = ws.reduce((s, x) => s + Math.max(0, x.b), 0) || 1;
-  const cash = ws.reduce((s, x) => s + x.b, 0), inv = portfolio(store.data.assets, ALL()).value, nw = store.curBook() === 'pribadi' && (store.data.debts.length || inv) ? netWorth(cash, store.data.debts, TX(), inv) : null;
+  const cash = ws.reduce((s, x) => s + x.b, 0), inv = portfolio(store.data.assets, ALL()).value + brokerCash(), nw = store.curBook() === 'pribadi' && (store.data.debts.length || inv) ? netWorth(cash, store.data.debts, TX(), inv) : null;
   return `<div class="dk-card-h"><h3>Saldo per dompet</h3><small>${nw ? `kekayaan bersih <b class="m">${rp(nw.net)}</b> ${nw.invest ? ` · investasi ${rp(nw.invest)}` : ''} · piutang ${rp(nw.receivable)} · utang ${rp(nw.owed)}` : 'hari ini'}</small></div>
   <div class="dk-wallets">${ws.map(({ w, b }, i) => `<div class="dk-wallet" style="--c:${w.color};--i:${i}"><div class="top"><span class="logo">${esc(w.short)}</span><span>${esc(w.name)}</span></div><b class="m">${rp(b)}</b><div class="trk"><i style="width:${(Math.max(0, b) / tot) * 100}%"></i></div><small>${pct(Math.max(0, b) / tot)} dari total</small></div>`).join('')}</div>`;
 }

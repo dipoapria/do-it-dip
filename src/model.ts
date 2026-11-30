@@ -1,7 +1,8 @@
 // Data model, default categories and default wallets for Do it Dip.
 
 export type TxType = 'in' | 'out' | 'tf';
-export type WalletGroup = 'Bank' | 'E-wallet' | 'Tunai';
+/** 'Sekuritas' = cash kept at a securities company (RDN): investment money, shown under Investasi, not in daily totals. */
+export type WalletGroup = 'Bank' | 'E-wallet' | 'Tunai' | 'Sekuritas';
 
 export interface Tx {
   id: string;
@@ -300,4 +301,4 @@ export const WALLET_CATALOG: Omit<Wallet, 'init' | 'book' | 'order'>[] = [
   { id: 'tunai', name: 'Tunai', short: 'Rp', group: 'Tunai', color: '#2E9E58', aliases: ['tunai', 'cash', 'kes'] },
 ];
 
-export const WALLET_ICON: Record<WalletGroup, string> = { Bank: 'landmark', 'E-wallet': 'smartphone', Tunai: 'banknote' };
+export const WALLET_ICON: Record<WalletGroup, string> = { Bank: 'landmark', 'E-wallet': 'smartphone', Tunai: 'banknote', Sekuritas: 'chart-candlestick' };

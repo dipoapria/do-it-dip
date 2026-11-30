@@ -719,3 +719,26 @@ body.veil::after{content:"";position:fixed;inset:0;z-index:1999;background:var(-
 .upd-go{flex:none;padding:9px 14px;border-radius:14px;font-weight:800;font-size:13px;color:#fff;background:linear-gradient(140deg,var(--brand),var(--brand-2))}
 svg.lucide.spin{animation:rfSpin .9s linear infinite}
 @keyframes rfSpin{to{transform:rotate(360deg)}}
+
+/* ---------- securities cash (RDN) ---------- */
+.brk-cta{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center;padding:14px;margin:0 0 12px;border-radius:20px;background:color-mix(in srgb,#0EA5E9 9%,var(--surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,#0EA5E9 35%,transparent)}
+.brk-cta b{display:block}
+.brk-cta small{color:var(--ink-2);font-size:12px;font-weight:600}
+.brk-cta .btn2{grid-column:1/-1}
+.brk-list{display:grid;gap:8px;margin:0 0 12px}
+.brk-card{padding:12px 12px 10px;border-radius:20px;background:color-mix(in srgb,var(--c) 9%,var(--surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--c) 35%,transparent)}
+.brk-top{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;margin-bottom:10px}
+.brk-top .ic{--c:inherit;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+.brk-top b{display:block}
+.brk-top small{color:var(--ink-3);font-size:12px;font-weight:600}
+.brk-top>b.m{font:800 18px var(--f-display)}
+.brk-card .btn-row{margin:0}
+.brk-add{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;font-size:13px;font-weight:700;color:var(--ink-3)}
+.brk-add svg.lucide{width:15px;height:15px}
+.brk-short,.brk-ok{display:block;margin-top:6px}
+.brk-short{color:var(--out);font-weight:700}
+.brk-short svg.lucide{width:15px;height:15px;vertical-align:-3px;margin-right:4px}
+.brk-short .btn2{display:flex;width:100%;margin-top:8px;justify-content:center}
+.brk-ok{color:var(--ink-2)}
+.bf-assign{display:flex;gap:8px;align-items:center;margin:4px 2px 12px;font-weight:600;font-size:14px}
+.primary:disabled{opacity:.45}
