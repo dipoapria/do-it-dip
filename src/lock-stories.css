@@ -742,3 +742,58 @@ svg.lucide.spin{animation:rfSpin .9s linear infinite}
 .brk-ok{color:var(--ink-2)}
 .bf-assign{display:flex;gap:8px;align-items:center;margin:4px 2px 12px;font-weight:600;font-size:14px}
 .primary:disabled{opacity:.45}
+
+/* ---------- foldable cards ---------- */
+.folds{display:grid;gap:8px}
+.folds>.fold{margin:0}
+.card.fold{padding:0;overflow:hidden;transition:box-shadow .35s,border-color .35s,transform .35s var(--spring)}
+.card.fold.open{border-color:color-mix(in srgb,var(--fc) 35%,var(--line));box-shadow:0 14px 34px -22px color-mix(in srgb,var(--fc) 70%,transparent)}
+.play .folds>.fold,.play .fold-plain{animation:rise .55s var(--out-expo) calc(var(--i,0)*38ms + 60ms) both}
+.fold-h{display:flex;align-items:center;gap:4px;padding:6px 6px 6px 4px}
+.fold-t{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px 6px 6px 8px;text-align:left;border-radius:16px}
+.fold-t:active{background:var(--surface-2)}
+.fold-t .ic{--c:var(--fc);flex:none;width:38px;height:38px;border-radius:13px}
+.fold-tt{min-width:0;display:flex;flex-direction:column;gap:1px}
+.fold-tt b{font-size:15px;font-weight:800;line-height:1.2}
+.fold-st{font-size:12px;font-weight:600;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fold-st.good{color:var(--in)}.fold-st.warn{color:#B45309}.fold-st.bad{color:var(--out)}
+.fold-act,.fold-chev{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--ink-2);transition:background .2s,transform .25s var(--spring)}
+.fold-act{background:color-mix(in srgb,var(--fc) 12%,transparent);color:var(--fc)}
+.fold-act:active,.fold-chev:active{transform:scale(.88)}
+.fold-act svg.lucide,.fold-chev svg.lucide{width:18px;height:18px}
+.fold-act.busy svg.lucide{animation:rfSpin .9s linear infinite}
+.fold-chev svg.lucide{transition:transform .5s var(--spring)}
+.fold.open .fold-chev svg.lucide{transform:rotate(180deg)}
+.fold-b{overflow:hidden}
+.fold-in{padding:2px 14px 14px}
+.fold-in>.card{border:0;padding:0;background:none;box-shadow:none;margin:0}
+.fold-in>.card>h4:first-child,.fold-in>h4:first-child{display:none}
+.fold-in .set-row:first-child{border-top:0}
+.fold-plain{margin-top:12px}
+.fold-add{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;margin-top:8px;border-radius:16px;border:1.5px dashed var(--line);color:var(--ink-2);font-weight:700;font-size:14px;text-align:left}
+.fold-add:first-child{margin-top:0}
+.fold-add svg.lucide{width:18px;height:18px;flex:none;color:var(--fc)}
+.fold-add small{display:block;font-weight:600;font-size:12px;color:var(--ink-3)}
+.fold-in .goals,.fold-in .list{margin:0}
+.fold-leg{margin:0 0 6px}
+.lainnya-foot{text-align:center;color:var(--ink-3);font-size:12px;font-weight:600;margin:16px 0 6px}
+/* Dompet header eye */
+.eye-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;font-weight:800;font-size:13px;color:var(--ink-2);background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);transition:background .3s,color .3s,box-shadow .3s}
+.eye-btn svg.lucide{width:17px;height:17px}
+.eye-btn.on{color:#fff;background:linear-gradient(140deg,var(--brand),var(--brand-2));box-shadow:0 8px 18px -10px var(--brand)}
+.eye-btn.pop svg.lucide{animation:eyePop .5s var(--spring)}
+@keyframes eyePop{0%{transform:scale(.4) rotate(-30deg)}100%{transform:none}}
+/* section header buttons, compact rows */
+.sec-acts{display:inline-flex;align-items:center;gap:8px}
+.sec-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800;color:var(--ink-2);background:var(--surface-2)}
+.sec-btn svg.lucide{width:14px;height:14px}
+.inv-types-sheet{flex-wrap:wrap}
+.row-card{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px}
+.row-card .ic{flex:none}
+.row-card span:not(.ic){flex:1;min-width:0}
+.row-card b{display:block;font-size:15px}
+.row-card small{color:var(--ink-3);font-size:12px;font-weight:600}
+.row-card>svg.lucide:last-child{color:var(--ink-3)}
+.ins-more{overflow:hidden}
+.ins-toggle{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:8px;padding:10px;border-radius:14px;font-weight:800;font-size:13px;color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent)}
+.ins-toggle svg.lucide{width:16px;height:16px}

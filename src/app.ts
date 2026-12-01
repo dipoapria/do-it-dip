@@ -5,7 +5,7 @@ import {
   createIcons, House, ChartPie, Wallet as WalletIcon, Settings as SettingsIcon, Plus, Sparkles, BookOpen, ChevronDown, Eye, EyeOff,
   ArrowDownLeft, ArrowUpRight, ArrowDown, ArrowRight, Keyboard, Utensils, Fuel, ShoppingBag, Zap, HeartPulse, GraduationCap,
   HandHeart, LayoutGrid, Briefcase, Gift, Coins, ArrowLeftRight, Landmark, Smartphone, Banknote, ChevronLeft, ChevronRight,
-  PiggyBank, TrendingUp, TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Delete, Copy, Trash2, Lock, Tags,
+  PiggyBank, TrendingUp, TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Cloud, Database, SlidersHorizontal, Delete, Copy, Trash2, Lock, Tags,
   CloudUpload, Download, Upload, MonitorSmartphone, Sun, Moon, User, Laptop, Store, Users, Layers, Pointer, Pencil, Palette,
   Presentation, Minimize, Flame, Clapperboard, Camera, ImagePlus, FileSpreadsheet, ScanLine, Receipt, KeyRound, TriangleAlert, RotateCcw,
   ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock,
@@ -41,7 +41,7 @@ const ICONS = {
   House, ChartPie, Wallet: WalletIcon, Settings: SettingsIcon, Plus, Sparkles, BookOpen, ChevronDown, Eye, EyeOff, ArrowDownLeft,
   ArrowUpRight, ArrowDown, ArrowRight, Keyboard, Utensils, Fuel, ShoppingBag, Zap, HeartPulse, GraduationCap, HandHeart, LayoutGrid,
   Briefcase, Gift, Coins, ArrowLeftRight, Landmark, Smartphone, Banknote, ChevronLeft, ChevronRight, PiggyBank, TrendingUp,
-  TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Delete, Copy, Trash2, Lock, Tags, CloudUpload, Download, Upload,
+  TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Cloud, Database, SlidersHorizontal, Delete, Copy, Trash2, Lock, Tags, CloudUpload, Download, Upload,
   MonitorSmartphone, Sun, Moon, User, Laptop, Store, Users, Layers, Pointer, Pencil, Palette, Presentation, Minimize, Flame, Clapperboard,
   Camera, ImagePlus, FileSpreadsheet, ScanLine, Receipt, KeyRound, TriangleAlert, RotateCcw,
   ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock,
@@ -278,7 +278,9 @@ function insights(mk, st, months) {
     out.push({ c: nw.net >= 0 ? '#13A894' : '#F43F5E', i: 'landmark', t: `Kekayaan bersih ${rp(nw.net)}`, d: `Saldo dompet ${rp(nw.cash)}${nw.invest ? ` + investasi ${rp(nw.invest)}` : ''} + piutang ${rp(nw.receivable)} − utang ${rp(nw.owed)}.` });
   }
   if (!out.length) return '<div class="empty">Catatan muncul setelah ada pemasukan dan pengeluaran tercatat.</div>';
-  return out.map((x) => `<div class="insight"><span class="ic" style="--c:${x.c}"><i data-lucide="${x.i}"></i></span><div style="flex:1;min-width:0"><b>${x.t}</b><p>${x.d}</p>${x.prog != null ? `<div class="prog" style="--c:${x.c}"><i style="width:${x.prog * 100}%"></i></div>` : ''}</div></div>`).join('');
+  const card = (x) => `<div class="insight"><span class="ic" style="--c:${x.c}"><i data-lucide="${x.i}"></i></span><div style="flex:1;min-width:0"><b>${x.t}</b><p>${x.d}</p>${x.prog != null ? `<div class="prog" style="--c:${x.c}"><i style="width:${x.prog * 100}%"></i></div>` : ''}</div></div>`;
+  // the three most useful notes first; the rest behind "Lihat semua"
+  return out.slice(0, 3).map(card).join('') + (out.length > 3 ? `<div class="ins-more" hidden>${out.slice(3).map(card).join('')}</div><button class="ins-toggle" data-a="insMore"><i data-lucide="chevron-down"></i>Lihat semua (${out.length})</button>` : '');
 }
 /** The day shown in the day-by-day view: the one picked, else today (this month) or the latest day with records. */
 function pickDay(mk) {
@@ -345,10 +347,10 @@ function jumpToDay(day) {
 function feeCardHTML(mk) {
   const f = feeSummary(TX(), mk); if (!f.n) return '';
   const top = f.routes[0];
-  return `<div class="card fee-card"><h4>Biaya & admin <small>${f.n}× bulan ini</small></h4>
+  return foldHTML('fee', { icon: 'receipt', color: '#0891B2', title: 'Biaya & admin', status: `${money(f.total)} · ${f.n}× bulan ini`, cls: 'fee-card', body: `
     <div class="fee-row"><b class="m">${money(f.total)}</b><span>${f.fromTransfers ? `${f.fromTransfers} dari transfer & isi saldo` : 'biaya bank & administrasi'}</span></div>
     ${top ? `<p class="fee-top"><i data-lucide="arrow-left-right"></i>Paling mahal: <b>${esc(W(top.from).name)} → ${esc(W(top.to).name)}</b> ${money(top.total)} (${top.n}×)</p>` : ''}
-    <button class="btn2 wide" data-a="drill" data-cat="biaya"><i data-lucide="receipt"></i>Lihat rinciannya</button></div>`;
+    <button class="btn2 wide" data-a="drill" data-cat="biaya"><i data-lucide="receipt"></i>Lihat rinciannya</button>` });
 }
 function vRekap(swap) {
   const months = monthList(TX(), T());
@@ -373,7 +375,7 @@ function vRekap(swap) {
   <div class="card cal-card" id="calCard">${calCardHTML(mk)}</div>
   ${store.data.settings.showBars ? `<div class="card chart"><h4>Pengeluaran harian <small>${st.n} transaksi</small></h4><div class="chart-note" id="daynote">${note}</div>${dailyChart(mk, st)}</div>` : ''}
   <div class="card" id="dayDet"><h4>Rincian per hari <button class="dd-cal" data-a="calOpen" aria-label="Lompat ke tanggal"><i data-lucide="calendar"></i>Lompat</button></h4><div id="ddBody">${dayDetailHTML(mk)}</div></div>
-  <div class="card chart"><h4>Tren bulanan <span class="leg-inline"><span style="--c:var(--in)"><i></i>Masuk</span><span style="--c:var(--out)"><i></i>Keluar</span></span></h4>${trendChart(months.slice(Math.max(0, idx - 3), idx + 1))}</div>
+  ${foldHTML('trend', { icon: 'trending-up', color: '#3D8BFF', title: 'Tren bulanan', status: `${Math.min(4, idx + 1)} bulan terakhir · masuk & keluar`, cls: 'chart', body: `<div class="leg-inline fold-leg"><span style="--c:var(--in)"><i></i>Masuk</span><span style="--c:var(--out)"><i></i>Keluar</span></div>${trendChart(months.slice(Math.max(0, idx - 3), idx + 1))}` })}
   <div class="card"><h4>Catatan perencana keuangan</h4>${insights(mk, st, months)}</div>
   <button class="btn2 dash" data-a="excel" style="margin-top:4px"><i data-lucide="file-down"></i>Ekspor ke Excel</button>
   </div></div>`;
@@ -418,19 +420,15 @@ function vDompet() {
     <div class="wc-bot"><div><small>Saldo</small><b class="wc-bal"><span class="mask">${dots()}</span><span class="odo-w m" id="wb-${w.id}"></span></b></div><span class="wc-code">${w.no ? '•••• ' + esc(w.no) : esc(w.short)}</span></div></button>`;
   }).join('');
   return `<div class="inner ${S.wsel ? 'hide-sel' : ''}">
-  <header class="top"><h2 class="title">Dompet</h2></header>
+  <header class="top"><h2 class="title">Dompet</h2><button class="eye-btn${S.wall ? ' on' : ''}" data-a="wall" aria-label="${S.wall ? 'Sembunyikan semua saldo' : 'Tampilkan semua saldo'}" aria-pressed="${!!S.wall}"><i data-lucide="${S.wall ? 'eye' : 'eye-off'}"></i><span>${S.wall ? 'Sembunyikan' : 'Tampilkan'}</span></button></header>
   <div class="wtotal"><span>Total di ${ws.length} dompet</span><b id="wtot" class="m${S.wall ? '' : ' masked'}" ${S.wall ? `data-count="${tot}"` : ''}>${S.wall ? rp(tot) : 'Rp ••••••'}</b></div>
-  <button class="wall-tg${S.wall ? ' on' : ''}" data-a="wall"><span class="wt-ic"><i data-lucide="${S.wall ? 'eye' : 'eye-off'}"></i></span><span class="wt-lbl">${S.wall ? 'Sembunyikan semua saldo' : 'Tampilkan semua saldo'}</span><span class="wt-sw"></span></button>
-  <div class="tip" style="margin:-6px 0 14px"><i data-lucide="arrow-down"></i>tarik kartu ke bawah untuk mengintip saldonya</div>
+  ${store.data.settings.peekLearned ? '' : '<div class="tip" style="margin:-4px 0 12px"><i data-lucide="arrow-down"></i>tarik kartu ke bawah untuk mengintip saldonya</div>'}
   <div class="wstack" id="wstack">${cards}</div>
   <div id="wdetail" class="wdetail"></div>
   <div class="rc-entry"><button class="rc-entry-main" data-a="rcOpen"><span class="ic"><i data-lucide="scale"></i></span><span><b>Cocokkan saldo</b><small>${rcEntryNote()}</small></span><i data-lucide="chevron-right"></i></button><button class="icon-btn" data-a="rcHistory" aria-label="Riwayat pencocokan"><i data-lucide="history"></i></button></div>
   <div class="books-sec">
     <button class="btn2 dash" data-a="walletNew"><i data-lucide="plus"></i>Tambah bank atau e-wallet</button>
     ${isPersonal() ? `<div id="planSec">${planHTML()}</div><div id="invSec">${invHTML()}</div>` : ''}
-    <div class="sec-h"><h3>Buku keuangan</h3><small>terpisah satu sama lain</small></div>
-    <div class="books">${bookRows(true)}
-    </div>
   </div></div>`;
 }
 /** "Semua cocok 3 hari lalu" / "2 dompet belum pernah dicocokkan" under the wallet-tab button. */
@@ -499,10 +497,65 @@ function bindStack() {
       clearTimeout(s.holdT); s.c?.classList.remove('armed');
       if (s.armed && !s.lock) { [...st.children].forEach((c) => (c.style.transition = '')); layoutStack(); }
       if (s.lock === 'peek' || s.lock === 'scroll' || s.armed) markDragged();
-      if (s.lock === 'peek') { S.peekDrag = null; [...st.children].forEach((c) => (c.style.transition = '')); layoutStack(); if (s.shown) hideCard(s.k, 120); }
+      if (s.lock === 'peek') { S.peekDrag = null; [...st.children].forEach((c) => (c.style.transition = '')); layoutStack(); if (s.shown) { hideCard(s.k, 120); if (!store.data.settings.peekLearned) store.setSetting('peekLearned', true); } }
       if (s.lock === 'scroll') { let v = -s.vy * 16; const p = PANELS[2]; const step = () => { p.scrollTop += v; v *= 0.94; if (Math.abs(v) > 0.4) stackRaf = requestAnimationFrame(step); }; stackRaf = requestAnimationFrame(step); }
     },
   });
+}
+
+/* ================= foldable cards ================= */
+/** Folds opened in this session; every fold starts closed when the app opens. */
+const FOLD = new Set();
+const FOLD_ST_RE = /<span class="status ?([^"]*)"[^>]*>([^<]*)<\/span>/;
+/**
+ * A card that folds: coloured icon, title, short status and quick buttons stay visible; the body opens with a
+ * spring and its rows appear one after another. Without `status` the first status pill of the body is used.
+ */
+function foldHTML(id, o) {
+  const open = FOLD.has(id), m = o.status === undefined ? o.body.match(FOLD_ST_RE) : null;
+  const st = o.status !== undefined ? o.status : m ? m[2] : '', cls = o.stCls !== undefined ? o.stCls : m ? m[1] : '';
+  return `<div class="card fold${open ? ' open' : ''}${o.cls ? ' ' + o.cls : ''}" data-fold="${id}" style="--fc:${o.color};--i:${o.i ?? 0}">
+    <div class="fold-h"><button class="fold-t" data-a="fold" data-id="${id}" aria-expanded="${open}"><span class="ic"><i data-lucide="${o.icon}"></i></span><span class="fold-tt"><b>${o.title}</b>${st ? `<small class="fold-st ${cls}">${st}</small>` : ''}</span></button>${o.actions || ''}<button class="fold-chev" data-a="fold" data-id="${id}" aria-label="Buka atau tutup ${o.title}"><i data-lucide="chevron-down"></i></button></div>
+    <div class="fold-b"${open ? '' : ' hidden'}><div class="fold-in"${o.bodyId ? ` id="${o.bodyId}"` : ''}>${o.body}</div></div></div>`;
+}
+const foldAct = (a, icon, label, extra = '') => `<button class="fold-act" data-a="${a}" ${extra} aria-label="${label}" title="${label}"><i data-lucide="${icon}"></i></button>`;
+/** Copy the body's status pill into the folded header after the body was redrawn. */
+function foldSync(id) {
+  const card = document.querySelector(`[data-fold="${id}"]`); if (!card) return;
+  const s = card.querySelector('.fold-in .status'), t = card.querySelector('.fold-st'); if (!s || !t) return;
+  t.textContent = s.textContent; t.className = 'fold-st ' + [...s.classList].filter((c) => c !== 'status').join(' ');
+}
+function toggleFold(id) {
+  const card = document.querySelector(`[data-fold="${id}"]`); if (!card) return;
+  const body = card.querySelector('.fold-b'), inner = body.firstElementChild, open = !FOLD.has(id);
+  if (open) FOLD.add(id); else FOLD.delete(id);
+  card.classList.toggle('open', open);
+  card.querySelector('.fold-t')?.setAttribute('aria-expanded', String(open));
+  body.getAnimations().forEach((x) => x.cancel()); inner.getAnimations().forEach((x) => x.cancel());
+  if (open) {
+    body.hidden = false; icons();
+    body.querySelectorAll('.seg').forEach(placePill);
+    if (reduced()) return;
+    const h = inner.offsetHeight;
+    // a soft spring: a little past the full height, then settle
+    body.animate([{ height: '0px', opacity: 0.2 }, { height: Math.round(h * 1.035) + 'px', opacity: 1, offset: 0.7 }, { height: h + 'px', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.2,.75,.25,1)' });
+    [...inner.children].forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(-10px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 90 + Math.min(i, 8) * 55, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+    card.querySelector('.fold-h .ic')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22) rotate(-8deg)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+  } else {
+    if (reduced()) { body.hidden = true; return; }
+    const h = body.offsetHeight;
+    inner.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 180, easing: 'ease-in', fill: 'forwards' });
+    const a = body.animate([{ height: h + 'px' }, { height: '0px' }], { duration: 340, delay: 90, easing: 'cubic-bezier(.55,0,.25,1)', fill: 'forwards' });
+    a.onfinish = () => { if (!FOLD.has(id)) body.hidden = true; inner.getAnimations().forEach((x) => x.cancel()); a.cancel(); };
+  }
+}
+/** Open a hidden block (more planner notes) with the same spring and staggered rows. */
+function springOpen(el) {
+  el.hidden = false; icons();
+  if (reduced()) return;
+  const h = el.offsetHeight;
+  el.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.75,.25,1)' });
+  [...el.children].forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 80 + i * 60, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
 }
 
 function rulesCardHTML() {
@@ -512,42 +565,40 @@ function rulesCardHTML() {
     : '<p class="about" style="margin:0">Gaji, cicilan, atau langganan bisa dicatat otomatis setiap bulan. Buka transaksinya (misalnya gaji) di Beranda, lalu ketuk <b>Jadikan berulang</b>.</p>'}</div>`;
 }
 function vLainnya() {
-  const kw = Object.entries(store.data.learned), set = store.data.settings, fk = set.fixedKeys || [];
+  const kw = Object.entries(store.data.learned), set = store.data.settings, fk = set.fixedKeys || [], rs = RULES();
+  const lockLbl = { 0: 'langsung', 60: '1 menit', 300: '5 menit' }[set.lockAfter] || `${Math.round((set.lockAfter || 60) / 60)} menit`;
+  const themeLbl = { system: 'Ikuti sistem', light: 'Terang', dark: 'Gelap' }[set.theme] || 'Ikuti sistem';
+  const nCats = Object.keys(CATS).filter((k) => !CATS[k].system && !CATS[k].hidden && (!CATS[k].book || CATS[k].book === BK())).length;
+  let n = 0; const f = (id, o) => foldHTML(id, { ...o, i: n++ });
   return `<div class="inner">
   <header class="top"><h2 class="title">Lainnya</h2></header>
-  <div class="card"><h4>Profil</h4>
-    <button class="set-row" data-a="rename"><span class="ic" style="--c:#13A894"><i data-lucide="user"></i></span><div class="t"><b>${esc(set.name || 'Tanpa nama')}</b><small>Nama sapaan di Beranda · ketuk untuk mengubah</small></div><i data-lucide="chevron-right"></i></button></div>
-  ${rulesCardHTML()}
-  <div class="card" id="rfCard">${refreshInner()}</div>
-  ${cloudCardHTML()}
-  <div class="card pt-card" id="ptCard">${ptInner()}</div>
-  ${location.hostname === 'localhost' ? `<div class="card" id="fxDemo"><h4>Demo animasi <span class="status warn">hanya di server uji</span></h4><div class="btn-row"><button class="btn2" data-a="fxDemo" data-v="in"><i data-lucide="mail"></i>Terima</button><button class="btn2" data-a="fxDemo" data-v="out"><i data-lucide="send"></i>Kirim</button><button class="btn2" data-a="fxDemo" data-v="invite"><i data-lucide="heart"></i>Undangan</button></div></div>` : ''}
-  <div class="card"><h4>Cadangan manual <span class="status">${S.persisted ? 'Penyimpanan permanen aktif' : 'Di perangkat ini'}</span></h4>
-    <p class="about" style="margin:0 0 4px">File cadangan (.json) bisa disimpan di Files atau Google Drive dan dipulihkan di perangkat mana pun.</p>
+  <div class="folds">
+  ${f('prof', { icon: 'user', color: '#13A894', title: 'Profil', status: esc(set.name || 'Tanpa nama'), body: `<button class="set-row" data-a="rename"><span class="ic" style="--c:#13A894"><i data-lucide="user"></i></span><div class="t"><b>${esc(set.name || 'Tanpa nama')}</b><small>Nama sapaan di Beranda · ketuk untuk mengubah</small></div><i data-lucide="chevron-right"></i></button>` })}
+  ${f('rules', { icon: 'repeat', color: '#0EA5E9', title: 'Transaksi berulang', status: rs.length ? `${rs.length} jadwal` : 'Belum ada', body: rulesCardHTML() })}
+  ${f('refresh', { icon: 'refresh-cw', color: '#10B981', title: 'Segarkan aplikasi', actions: foldAct('appRefresh', 'refresh-cw', 'Segarkan sekarang'), bodyId: 'rfCard', body: refreshInner() })}
+  ${f('cloud', { icon: 'cloud', color: '#3D8BFF', title: 'Cadangan online', actions: cloudOn() ? foldAct('cloudSync', 'refresh-cw', 'Sinkronkan sekarang') : '', body: cloudCardHTML() })}
+  ${f('partner', { icon: 'heart', color: '#EC4899', title: 'Pasangan', actions: PT.waiting.length ? foldAct('inboxOpen', 'inbox', 'Buka kiriman') : '', bodyId: 'ptCard', body: ptInner() })}
+  ${location.hostname === 'localhost' ? f('fxdemo', { icon: 'sparkles', color: '#F59E0B', title: 'Demo animasi', status: 'hanya di server uji', body: `<div class="btn-row" style="margin:0"><button class="btn2" data-a="fxDemo" data-v="in"><i data-lucide="mail"></i>Terima</button><button class="btn2" data-a="fxDemo" data-v="out"><i data-lucide="send"></i>Kirim</button><button class="btn2" data-a="fxDemo" data-v="invite"><i data-lucide="heart"></i>Undangan</button></div>` }) : ''}
+  ${f('backup', { icon: 'download', color: '#F59E0B', title: 'Cadangan manual', status: S.persisted ? 'Penyimpanan permanen aktif' : 'File .json', body: `<p class="about" style="margin:0 0 4px">File cadangan (.json) bisa disimpan di Files atau Google Drive dan dipulihkan di perangkat mana pun.</p>
     <div class="btn-row"><button class="btn2" data-a="backup"><i data-lucide="download"></i>Ekspor cadangan</button><button class="btn2" data-a="restore"><i data-lucide="upload"></i>Pulihkan dari file</button></div>
-    <input type="file" id="restoreFile" accept="application/json,.json" hidden></div>
-  <div class="card"><h4>Keamanan</h4>
-    <button class="set-row" data-a="pinToggle"><span class="ic" style="--c:#8B5CF6"><i data-lucide="lock"></i></span><div class="t"><b>Kunci PIN</b><small>${pinOn() ? `Aktif · PIN ${set.pinLen} digit diminta saat aplikasi dibuka` : 'Minta PIN setiap aplikasi dibuka'}</small></div><span class="toggle ${pinOn() ? 'on' : ''}"></span></button>
-    ${pinOn() ? `<button class="set-row" data-a="pinChange"><span class="ic" style="--c:#3D8BFF"><i data-lucide="key-round"></i></span><div class="t"><b>Ubah PIN</b><small>Butuh PIN lama</small></div><i data-lucide="chevron-right"></i></button>
-    ${S.bioAvail ? `<button class="set-row" data-a="bioToggle"><span class="ic" style="--c:#13A894"><i data-lucide="scan-face"></i></span><div class="t"><b>Face ID / Touch ID</b><small>${set.bioId ? 'Aktif di perangkat ini' : 'Buka tanpa mengetik PIN'}</small></div><span class="toggle ${set.bioId ? 'on' : ''}"></span></button>` : ''}
-    <div class="set-row"><span class="ic" style="--c:#F0A010"><i data-lucide="hourglass"></i></span><div class="t"><b>Kunci otomatis</b><small>Setelah aplikasi ditinggal ke latar belakang</small></div></div>
-    <div class="seg" id="lockSeg"><span class="pill"></span>${[[0, 'Langsung'], [60, '1 menit'], [300, '5 menit']].map(([v, l]) => `<button class="${set.lockAfter === v ? 'on' : ''}" data-a="lockAfter" data-v="${v}">${l}</button>`).join('')}</div>` : ''}
-    <p class="about" style="margin:10px 0 0">Kunci PIN mencegah orang lain membuka Do it Dip di perangkat ini. Data tetap tersimpan di perangkat dan tidak dienkripsi, jadi tetap simpan cadangan di tempat aman.</p></div>
-  <div class="card"><h4>Baca struk</h4>
-    <div class="seg" id="rcSeg"><span class="pill"></span>${[['ai', 'AI (Gemini)', 'sparkles'], ['ocr', 'OCR di HP', 'scan-line']].map(([k, l, i]) => `<button class="${(set.receiptMode || 'ai') === k ? 'on' : ''}" data-a="receiptMode" data-v="${k}"><i data-lucide="${i}"></i>${l}</button>`).join('')}</div>
-    <p class="about" style="margin:10px 0 0">${(set.receiptMode || 'ai') === 'ai' ? `Foto struk dibaca Gemini lewat cadangan online${cloudOn() ? '' : ' <b>(sambungkan cadangan online dulu)</b>'}; gratis sampai ±500 struk per hari. Saat offline atau AI tidak tersedia, otomatis memakai OCR di HP.` : 'Foto struk dibaca langsung di HP tanpa internet (setelah pemakaian pertama). Lebih lambat dan kurang teliti untuk foto yang sulit.'}</p></div>
-  <div class="card"><h4>Tampilan</h4>
-    <div class="seg" id="themeSeg"><span class="pill"></span>${[['system', 'Sistem', 'monitor-smartphone'], ['light', 'Terang', 'sun'], ['dark', 'Gelap', 'moon']].map(([k, l, i]) => `<button class="${set.theme === k ? 'on' : ''}" data-a="theme" data-t="${k}"><i data-lucide="${i}"></i>${l}</button>`).join('')}</div></div>
-  <div class="card"><h4>Kategori</h4>
-    <button class="set-row" data-a="catsOpen"><span class="ic" style="--c:#8B5CF6"><i data-lucide="tags"></i></span><div class="t"><b>Kelola kategori</b><small>Tambah, ubah nama, ikon, warna, subkategori, atau sembunyikan</small></div><i data-lucide="chevron-right"></i></button></div>
-  <div class="card"><h4>Kata & frasa yang diingat</h4>
-    <p class="about" style="margin:0">${kw.length || fk.length ? 'Ketuk untuk melupakan satu ingatan.' : 'Belum ada. Saat mencatat lewat kalimat, ganti kategori di pratinjau; aplikasi akan mengingatnya.'}</p>
+    <input type="file" id="restoreFile" accept="application/json,.json" hidden>` })}
+  ${f('security', { icon: 'lock', color: '#8B5CF6', title: 'Keamanan', status: pinOn() ? `PIN${set.bioId ? ' + Face ID' : ''} · kunci ${lockLbl}` : 'Tidak dikunci', stCls: pinOn() ? 'good' : '', body: `<button class="set-row" data-a="pinToggle"><span class="ic" style="--c:#8B5CF6"><i data-lucide="lock"></i></span><div class="t"><b>Kunci PIN</b><small>${pinOn() ? `Aktif · PIN ${set.pinLen} digit diminta saat aplikasi dibuka` : 'Belum aktif · ketuk untuk membuat PIN'}</small></div><span class="sw ${pinOn() ? 'on' : ''}"><i></i></span></button>
+    ${pinOn() ? `<button class="set-row" data-a="pinChange"><span class="ic" style="--c:#3D8BFF"><i data-lucide="key-round"></i></span><div class="t"><b>Ubah PIN</b><small>Butuh PIN lama</small></div><i data-lucide="chevron-right"></i></button>` : ''}
+    ${S.bioAvail ? `<button class="set-row" data-a="bioToggle"><span class="ic" style="--c:#13A894"><i data-lucide="scan-face"></i></span><div class="t"><b>Face ID / Touch ID</b><small>${set.bioId ? 'Aktif di perangkat ini' : 'Buka dengan wajah atau sidik jari'}</small></div><span class="sw ${set.bioId ? 'on' : ''}"><i></i></span></button>` : ''}
+    ${`<div class="set-row"><span class="ic" style="--c:#F0A010"><i data-lucide="hourglass"></i></span><div class="t"><b>Kunci otomatis</b><small>Setelah aplikasi ditinggal ke latar belakang</small></div></div>
+    <div class="seg" id="lockSeg"><span class="pill"></span>${[[0, 'Langsung'], [60, '1 menit'], [300, '5 menit']].map(([v, l]) => `<button class="${set.lockAfter === v ? 'on' : ''}" data-a="lockAfter" data-v="${v}">${l}</button>`).join('')}</div>`}
+    <p class="about" style="margin:10px 0 0">Kunci PIN mencegah orang lain membuka Do it Dip di perangkat ini. Data tetap tersimpan di perangkat dan tidak dienkripsi, jadi tetap simpan cadangan di tempat aman.</p>` })}
+  ${f('receipt', { icon: 'scan-line', color: '#E04BB5', title: 'Baca struk', status: (set.receiptMode || 'ai') === 'ai' ? 'AI (Gemini)' : 'OCR di HP', body: `<div class="seg" id="rcSeg"><span class="pill"></span>${[['ai', 'AI (Gemini)', 'sparkles'], ['ocr', 'OCR di HP', 'scan-line']].map(([k, l, i]) => `<button class="${(set.receiptMode || 'ai') === k ? 'on' : ''}" data-a="receiptMode" data-v="${k}"><i data-lucide="${i}"></i>${l}</button>`).join('')}</div>
+    <p class="about" style="margin:10px 0 0">${(set.receiptMode || 'ai') === 'ai' ? `Foto struk dibaca Gemini lewat cadangan online${cloudOn() ? '' : ' <b>(sambungkan cadangan online dulu)</b>'}; gratis sampai ±500 struk per hari. Kalau offline atau kuota habis, otomatis dibaca OCR di HP.` : 'Foto struk dibaca langsung di HP (Tesseract), tanpa internet setelah unduhan pertama. Lebih lambat dan kurang teliti dibanding AI.'}</p>` })}
+  ${f('theme', { icon: 'palette', color: '#F97316', title: 'Tampilan', status: themeLbl, body: `<div class="seg" id="themeSeg"><span class="pill"></span>${[['system', 'Sistem', 'monitor-smartphone'], ['light', 'Terang', 'sun'], ['dark', 'Gelap', 'moon']].map(([k, l, i]) => `<button class="${set.theme === k ? 'on' : ''}" data-a="theme" data-v="${k}"><i data-lucide="${i}"></i>${l}</button>`).join('')}</div>` })}
+  ${f('cats', { icon: 'tags', color: '#8B5CF6', title: 'Kategori', status: `${nCats} kategori`, body: `<button class="set-row" data-a="catsOpen"><span class="ic" style="--c:#8B5CF6"><i data-lucide="tags"></i></span><div class="t"><b>Kelola kategori</b><small>Tambah, ubah nama, ikon, warna, subkategori, atau sembunyikan</small></div><i data-lucide="chevron-right"></i></button>` })}
+  ${f('memory', { icon: 'brain', color: '#06B6D4', title: 'Kata & frasa yang diingat', status: kw.length || fk.length ? `${kw.length + fk.length} ingatan` : 'Belum ada', body: `<p class="about" style="margin:0">${kw.length || fk.length ? 'Ketuk untuk melupakan satu ingatan.' : 'Belum ada. Saat mencatat lewat kalimat, ganti kategori di pratinjau; aplikasi akan mengingatnya.'}</p>
     ${kw.length ? `<div class="kw">${kw.map(([w, v]) => `<button data-a="unlearn" data-w="${esc(w)}" style="--c:${CATS[v.cat]?.c || '#94A3B8'}">${esc(w)} → ${esc(CATS[v.cat]?.n || v.cat)} · ${esc(v.sub)}<i data-lucide="x"></i></button>`).join('')}</div>` : ''}
-    ${fk.length ? `<div class="kw">${fk.map((w) => `<button data-a="unfix" data-w="${esc(w)}" style="--c:#64748B"><i data-lucide="lock" style="opacity:1"></i>${esc(w)} → tetap<i data-lucide="x"></i></button>`).join('')}</div>` : ''}</div>
-  <div class="card"><h4>Data</h4>
-    <button class="set-row" data-a="excel"><span class="ic" style="--c:#1E9E4F"><i data-lucide="file-down"></i></span><div class="t"><b>Ekspor ke Excel</b><small>Ringkasan, transaksi, dan per kategori (.xlsx)</small></div><i data-lucide="chevron-right"></i></button>
-    <button class="set-row danger-row" data-a="wipe"><span class="ic" style="--c:#F43F5E"><i data-lucide="trash-2"></i></span><div class="t"><b>Hapus semua data</b><small>Transaksi, dompet, dan pengaturan di perangkat ini</small></div></button></div>
-  <div class="card about"><h4>Tentang</h4>Do it Dip 0.6 · Tahap 6. ${store.data.txs.length.toLocaleString('id-ID')} transaksi tersimpan di semua buku. Berikutnya: buku keluarga bersama pasangan.</div></div>`;
+    ${fk.length ? `<div class="kw">${fk.map((w) => `<button data-a="unfix" data-w="${esc(w)}" style="--c:#64748B"><i data-lucide="lock" style="opacity:1"></i>${esc(w)} → tetap<i data-lucide="x"></i></button>`).join('')}</div>` : ''}` })}
+  ${f('data', { icon: 'database', color: '#64748B', title: 'Data', status: `${store.data.txs.length.toLocaleString('id-ID')} transaksi`, body: `<button class="set-row" data-a="excel"><span class="ic" style="--c:#1E9E4F"><i data-lucide="file-down"></i></span><div class="t"><b>Ekspor ke Excel</b><small>Ringkasan, transaksi, dan per kategori (.xlsx)</small></div><i data-lucide="chevron-right"></i></button>
+    <button class="set-row danger-row" data-a="wipe"><span class="ic" style="--c:#F43F5E"><i data-lucide="trash-2"></i></span><div class="t"><b>Hapus semua data</b><small>Transaksi, dompet, dan pengaturan di perangkat ini</small></div><i data-lucide="chevron-right"></i></button>` })}
+  </div>
+  <p class="lainnya-foot">Do it Dip · versi ${esc(buildLabel())} · ${store.data.txs.length.toLocaleString('id-ID')} transaksi tersimpan</p></div>`;
 }
 function placePill(seg) { if (!seg) return; const on = seg.querySelector('button.on'), pill = seg.querySelector('.pill'); if (!on || !pill) return; pill.style.width = on.offsetWidth + 'px'; pill.style.transform = `translateX(${on.offsetLeft - 4}px)`; }
 
@@ -1340,21 +1391,15 @@ function planHTML() {
   <div class="card nw-card">
     <div class="nw-big ${nw.net < 0 ? 'neg' : ''}">${mask(nw.net)}</div>
     <div class="nw-rows"><span>Saldo dompet</span><b>${mask(nw.cash)}</b>${nw.invest ? `<span>Investasi (nilai sekarang)</span><b class="in">${show ? '+' : ''}${mask(nw.invest)}</b>` : ''}<span>Piutang (uang Anda di orang lain)</span><b class="in">${show ? '+' : ''}${mask(nw.receivable)}</b><span>Utang</span><b class="out">${show ? '−' : ''}${mask(nw.owed)}</b></div>
-    ${show ? '' : '<p class="form-note" style="margin:8px 0 0">Ketuk “Tampilkan semua saldo” di atas untuk melihat angkanya.</p>'}</div>
-  <div class="sec-h"><h3>Target tabungan</h3>${gs.length ? `<small>saldo bebas ${short(free)}</small>` : ''}</div>
-  ${gs.length ? `<div class="goals">${gs.map(goalRow).join('')}</div>` : '<div class="empty-card"><b>Belum ada target</b>Misalnya dana darurat 6× pengeluaran bulanan, liburan, atau DP rumah. Uangnya tetap di dompet; target hanya menandai berapa yang sudah disisihkan.</div>'}
-  <button class="btn2 dash" data-a="goalNew" style="margin-top:10px"><i data-lucide="target"></i>Tambah target tabungan</button>
-  <div class="sec-h"><h3>Utang & piutang</h3>${ds.length ? `<small>${ds.filter((d) => !debtDone(d, TX())).length} belum lunas</small>` : ''}</div>
-  ${ds.length ? `<div class="list">${ds.map(debtRow).join('')}</div>` : '<div class="empty-card"><b>Belum ada catatan</b>Catat pinjaman, kredit motor, paylater, atau uang yang Anda pinjamkan ke teman. Cicilannya tercatat rapi dan sisanya selalu kelihatan.</div>'}
-  <button class="btn2 dash" data-a="debtNew" style="margin-top:10px"><i data-lucide="hand-coins"></i>Catat utang atau piutang</button>`;
+    ${show ? '' : '<p class="form-note" style="margin:8px 0 0">Ketuk ikon mata di atas untuk melihat angkanya.</p>'}</div>
+  ${foldHTML('goals', { icon: 'target', color: '#10B981', title: 'Target tabungan', status: gs.length ? `${gs.length} target · saldo bebas ${short(free)}` : 'Belum ada', actions: foldAct('goalNew', 'plus', 'Tambah target tabungan'), cls: 'fold-plain',
+    body: gs.length ? `<div class="goals">${gs.map(goalRow).join('')}</div><button class="fold-add" data-a="goalNew"><i data-lucide="plus"></i><span>Tambah target tabungan</span></button>`
+      : '<button class="fold-add" data-a="goalNew"><i data-lucide="target"></i><span>Tambah target tabungan<small>mis. dana darurat, liburan, atau DP rumah · uangnya tetap di dompet</small></span></button>' })}
+  ${foldHTML('debts', { icon: 'hand-coins', color: '#F43F5E', title: 'Utang & piutang', status: ds.length ? `${ds.filter((d) => !debtDone(d, TX())).length} belum lunas` : 'Belum ada', actions: foldAct('debtNew', 'plus', 'Catat utang atau piutang'), cls: 'fold-plain',
+    body: ds.length ? `<div class="list">${ds.map(debtRow).join('')}</div><button class="fold-add" data-a="debtNew"><i data-lucide="plus"></i><span>Catat utang atau piutang</span></button>`
+      : '<button class="fold-add" data-a="debtNew"><i data-lucide="hand-coins"></i><span>Catat utang atau piutang<small>pinjaman, kredit motor, paylater, atau uang yang dipinjamkan</small></span></button>' })}`;
 }
 
-/* ---- manage categories ---- */
-const CAT_ICONS = ['utensils', 'shopping-bag', 'fuel', 'car', 'bike', 'plane', 'house', 'zap', 'smartphone', 'heart-pulse', 'graduation-cap', 'hand-heart', 'users', 'baby', 'heart', 'shield-check', 'gift', 'clapperboard', 'briefcase', 'store', 'package', 'wrench', 'coins', 'banknote', 'landmark', 'piggy-bank', 'trending-up', 'gem', 'laptop', 'receipt', 'layout-grid'];
-const CAT_COLORS = ['#F25A24', '#F0A010', '#E0A100', '#2E9E58', '#13A894', '#0EA5A4', '#3D8BFF', '#6366F1', '#8B5CF6', '#EC4899', '#F43F5E', '#64748B'];
-const CM = { inc: false };
-let CF = null;
-const catEdits = () => store.data.settings.catEdits || {};
 const catUse = (k) => store.data.txs.filter((t) => t.cat === k).length;
 function cmInner() {
   const keys = Object.keys(CATS).filter((k) => !!CATS[k].inc === CM.inc && !CATS[k].system && (!CATS[k].book || CATS[k].book === BK()));
@@ -1435,7 +1480,8 @@ async function waitInstalled(reg, ms) {
 /** "Segarkan sekarang": data from the cloud, partner inbox, share prices, and a check for a new version. */
 async function appRefresh(btn) {
   if (S.updateReady) { applyUpdate(); return; }
-  if (btn) { btn.disabled = true; btn.innerHTML = '<i data-lucide="refresh-cw" class="spin"></i>Menyegarkan…'; icons(); }
+  const iconOnly = !!btn?.classList?.contains('fold-act');
+  if (btn) { btn.disabled = true; if (iconOnly) btn.classList.add('busy'); else { btn.innerHTML = '<i data-lucide="refresh-cw" class="spin"></i>Menyegarkan…'; icons(); } }
   const reg = window.__dipSW;
   let checked = false;
   if (reg && navigator.onLine) { try { await reg.update(); await waitInstalled(reg, 8000); checked = true; } catch { /* offline or blocked: say so below */ } }
@@ -1444,7 +1490,8 @@ async function appRefresh(btn) {
   if (cloudOn()) jobs.push(syncNow(false)); else runRecurring();
   await Promise.allSettled(jobs);
   S.rfAt = Date.now(); refresh();
-  const c = $('rfCard'); if (c) { c.innerHTML = refreshInner(); icons(); }
+  const c = $('rfCard'); if (c) { c.innerHTML = refreshInner(); icons(); foldSync('refresh'); }
+  if (iconOnly) { btn.disabled = false; btn.classList.remove('busy'); }
   toast(!navigator.onLine ? 'Sedang offline · data di HP ini sudah yang terbaru' : checked || !reg ? 'Sudah versi terbaru · data disegarkan' : 'Data disegarkan · versi baru belum bisa diperiksa, coba lagi nanti');
 }
 
@@ -1690,7 +1737,7 @@ async function partnerPoll(force) {
 }
 function ptRefreshBits() {
   const slot = $('inboxSlot'); if (slot) { slot.innerHTML = inboxBtnHTML(); icons(); }
-  const c = $('ptCard'); if (c) { c.innerHTML = ptInner(); icons(); }
+  const c = $('ptCard'); if (c) { c.innerHTML = ptInner(); icons(); foldSync('partner'); }
   if ($('layer').querySelector('.sheet[data-key="inbox"]')) sInbox();
 }
 const ptIdle = () => !$('layer').innerHTML && $('composer').hidden && $('onb').hidden && !(document.getElementById('lock') && !document.getElementById('lock').hidden) && !(document.body.classList.contains('desk') && !document.body.classList.contains('phone-open'));
@@ -2320,7 +2367,7 @@ function lastMonthsByCat() {
 }
 function bdBar(l) { return `<span class="bd-bar lv${l.level}"><i style="width:${Math.min(100, l.used * 100).toFixed(1)}%"></i>${l.pace > 0 && l.pace < 1 ? `<em style="left:${(l.pace * 100).toFixed(1)}%"></em>` : ''}</span>`; }
 function budgetCardHTML(mk, st) {
-  if (!hasBudgets()) return `<div class="card"><h4>Anggaran</h4><p class="about" style="margin:0 0 10px">Tetapkan batas pengeluaran per kategori setiap bulan. Saya ingatkan saat sudah terpakai 80% dan saat terlewati.</p><button class="btn2 wide" data-a="budget"><i data-lucide="target"></i>Atur anggaran</button></div>`;
+  if (!hasBudgets()) return `<button class="card row-card" data-a="budget"><span class="ic" style="--c:#F0A010"><i data-lucide="target"></i></span><span><b>Anggaran</b><small>Belum diatur · batasi pengeluaran per kategori</small></span><i data-lucide="chevron-right"></i></button>`;
   const s = budgetSummary(BUDGETS(), st.byCat, mk, T()), cur = isCurMonth(mk), tot = { level: levelOf(s.spent, s.limit), used: s.used, pace: s.pace };
   return `<div class="card"><h4>Anggaran <button class="h-link" data-a="budget">Atur</button></h4>
     <div class="bd-total"><div><small>${s.left >= 0 ? (cur ? 'Sisa bulan ini' : 'Tersisa') : 'Lewat anggaran'}</small><b class="${s.left < 0 ? 'neg' : ''}">${money(Math.abs(s.left))}</b></div>
@@ -2385,12 +2432,12 @@ function invHTML() {
     return `<button class="tx inv-row${p.units ? '' : ' closed'}" data-a="asset" data-id="${a.id}"><span class="ic" style="--c:${t.c}"><i data-lucide="${t.i}"></i></span>
       <span class="tx-main"><b>${esc(a.name)}</b><small>${p.units ? `${unitsLabel(a, p.units)} · ${priceTxt(a.price)}` : 'Sudah dijual semua'}</small></span>
       <span class="inv-val"><b class="m">${mask(rp(p.value))}</b>${p.units && show ? `<small class="${p.gain >= 0 ? 'up' : 'down'}">${signed(p.gain)}${pctSigned(p.gainPct)}</small>` : ''}</span></button>`; };
-  return `<div class="sec-h"><h3>Investasi</h3>${all.length ? `<small>${rows.filter((r) => r.p.units).length} aset aktif</small>` : ''}</div>
+  return `<div class="sec-h"><h3>Investasi</h3><span class="sec-acts">${all.length ? `<small>${rows.filter((r) => r.p.units).length} aset aktif${hiddenN ? ` · ${hiddenN} disembunyikan` : ''}</small>` : ''}${all.length ? `<button class="sec-btn" data-a="invAtur" aria-label="Atur jenis investasi"><i data-lucide="sliders-horizontal"></i>Atur</button>` : ''}</span></div>
   ${all.length ? `<div class="card nw-card">
     <div class="nw-big">${mask(money(tot.value))}</div>
     <div class="nw-rows"><span>Modal yang ditanam</span><b>${mask(money(tot.cost))}</b><span>Untung/rugi berjalan</span><b class="${tot.gain >= 0 ? 'in' : 'out'}">${mask(`<span class="m">${signed(tot.gain)}${pctSigned(tot.gainPct)}</span>`)}</b>
       ${tot.realized ? `<span>Untung/rugi dari penjualan</span><b class="${tot.realized >= 0 ? 'in' : 'out'}">${mask(`<span class="m">${signed(tot.realized)}</span>`)}</b>` : ''}${tot.income ? `<span>Dividen, kupon, bunga</span><b class="in">${mask(`<span class="m">+${rp(tot.income)}</span>`)}</b>` : ''}</div></div>` : ''}
-  <div class="inv-types"><small>Tampilkan:</small>${ALL_TYPES.map((k) => `<button class="chip cat ${shown.includes(k) ? 'on' : 'off'}" style="--c:${ASSET_TYPES[k].c}" data-a="invType" data-v="${k}" aria-pressed="${shown.includes(k)}"><i data-lucide="${shown.includes(k) ? 'eye' : 'eye-off'}"></i>${ASSET_TYPES[k].n}</button>`).join('')}</div>
+
   ${brkHTML(show, mask)}
   ${rows.length ? `<div class="list">${rows.map(row).join('')}</div>` : all.length ? '<div class="empty-card">Semua aset ada di jenis yang sedang disembunyikan.</div>' : '<div class="empty-card"><b>Belum ada investasi</b>Catat saham, reksadana, obligasi, emas, deposito, atau kripto. Membeli tidak dihitung pengeluaran: uangnya berpindah dari dompet menjadi aset.</div>'}
   ${hiddenN && rows.length ? `<p class="form-note" style="margin:8px 2px 0">${hiddenN} aset di jenis yang disembunyikan tidak ikut dihitung di kartu ini (tetap masuk kekayaan bersih).</p>` : ''}
@@ -2464,6 +2511,12 @@ function bmSave() {
   markFresh([t]); const back = BM.back; closeSheet(); refresh();
   toast(BM.dir === 'in' ? `Kas ${k.name} bertambah ${rp(BM.amt)}` : `${rp(BM.amt)} ditarik ke ${W(to).name}`);
   if (back) later(320, () => { IF = { ...IF, wallet: back.broker }; sAsset(back.id); });
+}
+/** Which investment types are shown (moved out of the Dompet tab into a small sheet). */
+function sInvTypes() {
+  const shown = invShown();
+  sheetKey = 'invtypes';
+  openSheet('Jenis investasi', `<p class="confirm-text" style="margin-top:0">Pilih jenis yang ditampilkan di Dompet. Yang disembunyikan tidak dihapus dan tetap masuk kekayaan bersih.</p><div class="inv-types inv-types-sheet">${ALL_TYPES.map((k) => `<button class="chip cat ${shown.includes(k) ? 'on' : 'off'}" style="--c:${ASSET_TYPES[k].c}" data-a="invType" data-v="${k}" aria-pressed="${shown.includes(k)}"><i data-lucide="${shown.includes(k) ? 'eye' : 'eye-off'}"></i>${ASSET_TYPES[k].n}</button>`).join('')}</div>`);
 }
 function redrawInv() { const el = $('invSec'); if (el) { el.innerHTML = invHTML(); icons(); } const ps = $('planSec'); if (ps) { ps.innerHTML = planHTML(); icons(); } }
 
@@ -2806,7 +2859,7 @@ function bindEvents() {
   ['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, () => { clearTimeout(chipT); chipT = null; }));
   window.addEventListener('resize', () => { tabCenters = []; moveInd(S.pos); placePill($('themeSeg')); });
   window.addEventListener('dip-error', (e) => toast(e.detail));
-  window.addEventListener('dip-update', () => { S.updateReady = true; showUpdateBar(); const c = $('rfCard'); if (c) { c.innerHTML = refreshInner(); icons(); } });
+  window.addEventListener('dip-update', () => { S.updateReady = true; showUpdateBar(); const c = $('rfCard'); if (c) { c.innerHTML = refreshInner(); icons(); foldSync('refresh'); } });
   // A new day may have started while the app sat in the background.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (cloudOn() && store.data.settings.cloudDirty) pushNow(); return; }
@@ -2861,8 +2914,8 @@ function onClick(e) {
     case 'wcard': { const prev = S.wsel; S.wsel = S.wsel === d.id ? null : d.id; PANELS[2].firstElementChild.classList.toggle('hide-sel', !!S.wsel); layoutStack(); if (S.wsel) { showCard(S.wsel, 160); PANELS[2].scrollTo({ top: 0, behavior: 'smooth' }); } if (prev && prev !== S.wsel) hideCard(prev, 120); break; }
     case 'wclose': { const prev = S.wsel; S.wsel = null; PANELS[2].firstElementChild.classList.remove('hide-sel'); layoutStack(); if (prev) hideCard(prev, 300); break; }
     case 'wall': {
-      S.wall = !S.wall; el.classList.toggle('on', S.wall); el.querySelector('.wt-lbl').textContent = S.wall ? 'Sembunyikan semua saldo' : 'Tampilkan semua saldo';
-      const ic = el.querySelector('.wt-ic'); ic.innerHTML = `<i data-lucide="${S.wall ? 'eye' : 'eye-off'}"></i>`; icons(); ic.classList.remove('spin'); void ic.offsetWidth; ic.classList.add('spin');
+      S.wall = !S.wall; el.classList.toggle('on', S.wall); el.setAttribute('aria-pressed', String(S.wall)); el.setAttribute('aria-label', S.wall ? 'Sembunyikan semua saldo' : 'Tampilkan semua saldo');
+      el.innerHTML = `<i data-lucide="${S.wall ? 'eye' : 'eye-off'}"></i><span>${S.wall ? 'Sembunyikan' : 'Tampilkan'}</span>`; icons(); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
       const ks = WL().map((w) => w.id), wt = $('wtot');
       const stagger = (fn) => document.querySelectorAll('.wcard').forEach((c, i) => { c.style.transitionDelay = fn(i) + 'ms'; });
       const clearStagger = () => setTimeout(() => document.querySelectorAll('.wcard').forEach((c) => (c.style.transitionDelay = '')), 1400);
@@ -3290,7 +3343,7 @@ function onClick(e) {
     }
     case 'afDelete': { const a = ASSETS().find((x) => x.id === AF.id); if (!a) break; const n = ALLTX().filter((t) => t.inv === a.id).length;
       sConfirm('Hapus aset ini?', `<b>${esc(a.name)}</b>${n ? ` beserta <b>${n} transaksi</b>-nya (beli, jual, dividen)` : ''} akan dihapus${n ? ', dan saldo dompet menyesuaikan seolah transaksi itu tidak pernah ada' : ''}. Tidak bisa dibatalkan.`, 'Hapus', () => { store.deleteAsset(a.id); refresh(); toast('Aset dihapus'); }); break; }
-    case 'invType': { const cur = invShown(), nx = cur.includes(d.v) ? cur.filter((k) => k !== d.v) : [...cur, d.v]; store.setSetting('investTypes', nx); redrawInv(); break; }
+    case 'invType': { const cur = invShown(), nx = cur.includes(d.v) ? cur.filter((k) => k !== d.v) : [...cur, d.v]; store.setSetting('investTypes', nx); redrawInv(); if ($('layer').querySelector('.sheet[data-key="invtypes"]')) sInvTypes(); break; }
     case 'invPrices': refreshPrices(true); break;
     case 'ipSave': { const a = ASSETS().find((x) => x.id === d.id), v = num($('ipPrice')?.value); if (!a) break; if (!v) { toast('Isi harganya dulu'); break; } store.saveAsset({ ...a, price: v, priceAt: new Date().toISOString() }); refresh(); sAsset(a.id); toast('Harga diperbarui'); break; }
     case 'ifMode': { IF.mode = d.v; const ia = ASSETS().find((x) => x.id === IF.id); if (ia?.broker && W(ia.broker).group === 'Sekuritas' && (d.v === 'buy' || !IF.wallet)) IF.wallet = ia.broker; sAsset(IF.id); break; }
@@ -3321,6 +3374,9 @@ function onClick(e) {
       }
       break;
     }
+    case 'fold': toggleFold(d.id); break;
+    case 'invAtur': sInvTypes(); break;
+    case 'insMore': { const box = el.previousElementSibling; if (box && box.hidden) { springOpen(box); el.innerHTML = '<i data-lucide="chevron-up"></i>Ringkas'; } else if (box) { box.hidden = true; const n = box.parentElement.querySelectorAll('.insight').length; el.innerHTML = `<i data-lucide="chevron-down"></i>Lihat semua (${n})`; } icons(); break; }
     case 'brkNew': sBrkForm(null); break;
     case 'brkEdit': sBrkForm(d.id); break;
     case 'brkPick': BF2.name = d.v; { const i = $('brkName'); if (i) i.value = d.v; } document.querySelectorAll('[data-a="brkPick"]').forEach((b) => b.classList.toggle('on', b.dataset.v === d.v)); break;
