@@ -5,7 +5,7 @@ import {
   createIcons, House, ChartPie, Wallet as WalletIcon, Settings as SettingsIcon, Plus, Sparkles, BookOpen, ChevronDown, Eye, EyeOff,
   ArrowDownLeft, ArrowUpRight, ArrowDown, ArrowRight, Keyboard, Utensils, Fuel, ShoppingBag, Zap, HeartPulse, GraduationCap,
   HandHeart, LayoutGrid, Briefcase, Gift, Coins, ArrowLeftRight, Landmark, Smartphone, Banknote, ChevronLeft, ChevronRight,
-  PiggyBank, TrendingUp, TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Cloud, Database, SlidersHorizontal, Delete, Copy, Trash2, Lock, Tags,
+  PiggyBank, TrendingUp, TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Cloud, Database, SlidersHorizontal, ChartLine, Lightbulb, Newspaper, Activity, ListChecks, ExternalLink, Languages, Loader, Delete, Copy, Trash2, Lock, Tags,
   CloudUpload, Download, Upload, MonitorSmartphone, Sun, Moon, User, Laptop, Store, Users, Layers, Pointer, Pencil, Palette,
   Presentation, Minimize, Flame, Clapperboard, Camera, ImagePlus, FileSpreadsheet, ScanLine, Receipt, KeyRound, TriangleAlert, RotateCcw,
   ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock,
@@ -20,7 +20,7 @@ import * as cloud from './cloud.ts';
 import { scanWithTesseract } from './scan.ts';
 import { readWithAI } from './ai-receipt.ts';
 import { productLabel, receiptTitle } from './names.ts';
-import { ALL_TYPES, ASSET_TYPES, buyTx, incomeTx, isInvWallet, parseDec, portfolio, position, sellTx, unitsLabel } from './invest.ts';
+import { ALL_TYPES, ASSET_TYPES, buyTx, incomeTx, invWallet, isInvWallet, parseDec, portfolio, position, sellTx, unitsLabel } from './invest.ts';
 import { extract, NeedPassword } from './filetext.ts';
 import { guessRow, linesToStatement, rowsToStatement } from './statement.ts';
 import { KW, kwBest } from './model.ts';
@@ -29,6 +29,8 @@ import { buildItemHistory, foldReceipts, groupByCat, itemKey } from './itemcats.
 import { feeSummary, foldFees } from './fees.ts';
 import { checkWeek, logByMonth, movedSince, reconDue, streak } from './recon.ts';
 import { lineShare, splitBill, unitPrice } from './split.ts';
+import { annualised, dividendsByYear, positionLevel, series, tech, trendLevel } from './stocktech.ts';
+import { linkTerms, termByKey } from './glossary.ts';
 import { initDesk, render as renderDesk, sync as syncDesk } from './desk.ts';
 import { gridHTML, monthSums, pickerHTML, sumsHTML } from './calview.ts';
 import { addDays, addMonths, BLN, BULAN, dayLabel, daysIn, digitsOnly, esc, fmtN, HARI, HARI_P, longDate, monthName, pad, pct, rp, shortTxt, toD, todayStr } from './format.ts';
@@ -41,7 +43,7 @@ const ICONS = {
   House, ChartPie, Wallet: WalletIcon, Settings: SettingsIcon, Plus, Sparkles, BookOpen, ChevronDown, Eye, EyeOff, ArrowDownLeft,
   ArrowUpRight, ArrowDown, ArrowRight, Keyboard, Utensils, Fuel, ShoppingBag, Zap, HeartPulse, GraduationCap, HandHeart, LayoutGrid,
   Briefcase, Gift, Coins, ArrowLeftRight, Landmark, Smartphone, Banknote, ChevronLeft, ChevronRight, PiggyBank, TrendingUp,
-  TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Cloud, Database, SlidersHorizontal, Delete, Copy, Trash2, Lock, Tags, CloudUpload, Download, Upload,
+  TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Cloud, Database, SlidersHorizontal, ChartLine, Lightbulb, Newspaper, Activity, ListChecks, ExternalLink, Languages, Loader, Delete, Copy, Trash2, Lock, Tags, CloudUpload, Download, Upload,
   MonitorSmartphone, Sun, Moon, User, Laptop, Store, Users, Layers, Pointer, Pencil, Palette, Presentation, Minimize, Flame, Clapperboard,
   Camera, ImagePlus, FileSpreadsheet, ScanLine, Receipt, KeyRound, TriangleAlert, RotateCcw,
   ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock,
@@ -501,6 +503,218 @@ function bindStack() {
       if (s.lock === 'scroll') { let v = -s.vy * 16; const p = PANELS[2]; const step = () => { p.scrollTop += v; v *= 0.94; if (Math.abs(v) > 0.4) stackRaf = requestAnimationFrame(step); }; stackRaf = requestAnimationFrame(step); }
     },
   });
+}
+
+/* ================= share analysis ("Analisis lengkap") ================= */
+/** Price history per ticker for this session (fetched when the analysis is opened). */
+const SH = {};
+const ANL = { range: {}, busy: {}, ask: {}, err: {} };
+const anlAI = (code) => (store.data.settings.stockAI || {})[code] || null;
+const lvlName = { good: 'hijau', mid: 'kuning', bad: 'merah' };
+const LV_TXT = {
+  pos: { good: 'Untung', mid: 'Sedikit rugi', bad: 'Rugi' },
+  trend: { good: 'Tren naik', mid: 'Campuran', bad: 'Tren turun' },
+  fundamental: { good: 'Kuat', mid: 'Cukup', bad: 'Perlu perhatian' },
+  valuation: { good: 'Relatif murah', mid: 'Wajar', bad: 'Relatif mahal' },
+  dividend: { good: 'Konsisten', mid: 'Sedang', bad: 'Kecil' },
+  risk: { good: 'Rendah', mid: 'Sedang', bad: 'Tinggi' },
+};
+const lvl = (x) => (x === 'good' || x === 'bad' ? x : 'mid');
+const pctTxt = (v, d = 1) => (v == null || !isFinite(v) ? '–' : `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(d).replace('.', ',')}%`);
+const t2d = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+/** Text from the AI, escaped, with known terms turned into tap-to-explain buttons. */
+const aiTxt = (v) => (v == null || v === '' ? '' : linkTerms(esc(String(v))));
+const simpleOn = () => !!store.data.settings.anlSimple;
+/** Technical or plain wording of a conclusion, by the "Bahasa sederhana" switch. */
+const pick = (o) => (o ? (simpleOn() && o.simple ? o.simple : o.text || o.simple || '') : '');
+
+/** My position in this share: what I paid, what it is worth, what it brought in, for how long. */
+function anlPosition(a, last) {
+  // value at the latest exchange close when the history is loaded, so every part of the analysis uses one price
+  const p = position(last ? { ...a, price: last } : a, ALLTX()), txs = ALLTX().filter((t) => t.inv === a.id);
+  const buys = txs.filter((t) => t.type === 'tf' && t.to === invWallet(a.id)).sort((x, y) => (x.date < y.date ? -1 : 1));
+  const first = buys[0]?.date || null, days = first ? Math.max(1, Math.round((Date.parse(T()) - Date.parse(first)) / 864e5)) : 0;
+  const base = p.invested || p.cost, total = base ? (p.gain + p.income + p.realized) / base : null;
+  const portVal = invTotal().value + brokerCash();
+  return { p, buys, first, days, total, ann: total != null ? annualised(total, days) : null, weight: portVal ? p.value / portVal : null, lots: p.units / 100, breakEven: p.avg ? p.avg / (1 - 0.003) : 0 };
+}
+function anlPosText(a, m) {
+  const { p } = m, up = p.gain >= 0;
+  return {
+    text: `Memegang ${m.lots.toLocaleString('id-ID')} lot (${p.units.toLocaleString('id-ID')} lembar) dengan harga rata-rata ${rp(Math.round(p.avg))}. Nilai sekarang ${rp(Math.round(p.value))}, ${up ? 'untung' : 'rugi'} ${rp(Math.abs(Math.round(p.gain)))} (${pctTxt(p.gainPct)}).${p.income ? ` Dividen diterima ${rp(p.income)}.` : ''}${m.total != null ? ` Total imbal hasil termasuk dividen ${pctTxt(m.total)}` : ''}${m.days ? ` selama ${m.days} hari` : ''}${m.ann != null ? ` (≈${pctTxt(m.ann)} per tahun)` : ''}.${m.weight != null ? ` Porsi di portofolio ${(m.weight * 100).toFixed(0)}%.` : ''}`,
+    simple: `Uang yang Anda tanam di ${a.code} sekarang bernilai ${rp(Math.round(p.value))}. Kalau dijual hari ini, Anda ${up ? 'untung' : 'rugi'} sekitar ${rp(Math.abs(Math.round(p.gain)))}${p.income ? `, dan sudah menerima dividen ${rp(p.income)}` : ''}. Harga perlu di atas ${rp(Math.round(m.breakEven))} supaya tidak rugi saat dijual.`,
+  };
+}
+function anlTechText(t) {
+  if (!t) return { text: 'Riwayat harga belum tersedia.', simple: 'Riwayat harga belum tersedia.' };
+  const above = (v) => (v == null ? '' : t.price >= v ? 'di atas' : 'di bawah');
+  const where = t.pos52 > 0.8 ? 'dekat puncak' : t.pos52 < 0.2 ? 'dekat dasar' : 'di tengah';
+  const r1 = t.ret['1T'];
+  return {
+    text: `Harga ${rp(t.price)} ${above(t.ma50)} MA50${t.ma50 ? ` (${rp(Math.round(t.ma50))})` : ''} dan ${above(t.ma200)} MA200${t.ma200 ? ` (${rp(Math.round(t.ma200))})` : ''}: tren ${t.trend === 'up' ? 'naik' : t.trend === 'down' ? 'turun' : 'campuran'}.${t.cross ? ` Terjadi ${t.cross.kind === 'golden' ? 'golden cross' : 'death cross'} pada ${dayLabel(t2d(t.cross.t), T()).toLowerCase()}.` : ''} RSI ${t.rsi != null ? t.rsi.toFixed(0) : '–'}${t.rsi > 70 ? ' (jenuh beli)' : t.rsi < 30 ? ' (jenuh jual)' : ''}. Posisi di rentang 52 minggu ${(t.pos52 * 100).toFixed(0)}% (${rp(t.lo52)}–${rp(t.hi52)}). Volatilitas ${t.vol != null ? (t.vol * 100).toFixed(0) + '%' : '–'} per tahun, penurunan terdalam setahun ${pctTxt(t.dd?.dd)}.`,
+    simple: `${r1 != null ? `Dalam setahun harganya ${r1 >= 0 ? 'naik' : 'turun'} ${Math.abs(r1 * 100).toFixed(0)}%. ` : ''}Sekarang harganya ${where} kisaran harga setahun terakhir. ${t.trend === 'up' ? 'Arah jangka panjangnya sedang naik.' : t.trend === 'down' ? 'Arah jangka panjangnya sedang turun.' : 'Arahnya belum jelas, kadang naik kadang turun.'} Biasanya harga saham ini bisa naik-turun sekitar ${t.vol != null ? (t.vol * 100).toFixed(0) : '–'}% dalam setahun.`,
+  };
+}
+/** The facts the AI gets, so its valuation uses today's price. */
+function anlFacts(a, t, m) {
+  return t ? { harga: t.price, tanggal: t2d(t.t), tertinggi52: t.hi52, terendah52: t.lo52, ma50: t.ma50 && Math.round(t.ma50), ma200: t.ma200 && Math.round(t.ma200), rsi14: t.rsi && Math.round(t.rsi), naik1th: t.ret['1T'], ytd: t.ret.YTD, volatilitas: t.vol, hargaRataRataPemilik: Math.round(m.p.avg) } : { hargaRataRataPemilik: Math.round(m.p.avg) };
+}
+
+/** Line chart of the price with my average price and my purchases; drag to read a day. */
+function anlChart(a, m, bars) {
+  const rg = ANL.range[a.id] || '1T', days = { '1B': 31, '3B': 92, '1T': 366, '5T': 0 }[rg];
+  const pts = series(bars, days, 150); if (pts.length < 2) return '<p class="form-note">Riwayat harga belum cukup untuk grafik.</p>';
+  const W = 320, H = 150, P = 6, avg = m.p.avg;
+  const vals = pts.map((b) => b[1]).concat(avg ? [avg] : []), lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
+  const x = (i) => P + (i / (pts.length - 1)) * (W - 2 * P), y = (v) => P + (1 - (v - lo) / sp) * (H - 2 * P);
+  const line = pts.map((b, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(b[1]).toFixed(1)}`).join(' ');
+  const up = pts[pts.length - 1][1] >= pts[0][1], col = up ? 'var(--in)' : 'var(--out)';
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  const buys = m.buys.map((b) => ({ t: Date.parse(b.date) / 1000, price: b.unitPrice })).filter((b) => b.t >= t0 && b.t <= t1 + 86400 && b.price);
+  const bx = (t) => P + ((t - t0) / (t1 - t0 || 1)) * (W - 2 * P);
+  const chg = pts[pts.length - 1][1] / pts[0][1] - 1;
+  CHARTS['c-' + a.id] = { pts, x, y, W };
+  return `<div class="anl-range">${['1B', '3B', '1T', '5T'].map((k) => `<button class="${rg === k ? 'on' : ''}" data-a="anlRange" data-id="${a.id}" data-v="${k}">${k}</button>`).join('')}<span class="${up ? 'up' : 'down'}">${pctTxt(chg)}</span></div>
+    <div class="anl-chart" data-chart="c-${a.id}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Grafik harga ${esc(a.code)}">
+      <defs><linearGradient id="g-${a.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${up ? '#1E9E4F' : '#EC3B5C'}" stop-opacity=".28"/><stop offset="1" stop-color="${up ? '#1E9E4F' : '#EC3B5C'}" stop-opacity="0"/></linearGradient></defs>
+      <path d="${line} L${x(pts.length - 1).toFixed(1)} ${H} L${x(0).toFixed(1)} ${H} Z" fill="url(#g-${a.id})"/>
+      ${avg && avg >= lo && avg <= hi ? `<line x1="0" x2="${W}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}" class="anl-avg"/>` : ''}
+      <path d="${line}" class="anl-line" style="stroke:${col}"/>
+      ${buys.map((b) => `<circle cx="${bx(b.t).toFixed(1)}" cy="${y(b.price).toFixed(1)}" r="3.6" class="anl-buy"/>`).join('')}
+      <line class="anl-scrub" x1="0" x2="0" y1="0" y2="${H}" hidden/></svg>
+      <div class="anl-tip" hidden></div></div>
+    <div class="anl-legend">${avg ? `<span><i class="l-avg"></i>Harga rata-rata Anda ${rp(Math.round(avg))}</span>` : ''}${buys.length ? `<span><i class="l-buy"></i>Pembelian Anda</span>` : ''}<span>geser untuk melihat harga</span></div>`;
+}
+const CHARTS = {};
+function anlScrub(e) {
+  const box = e.target.closest?.('.anl-chart'); if (!box) return;
+  const c = CHARTS[box.dataset.chart]; if (!c) return;
+  const r = box.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  const i = Math.round(fx * (c.pts.length - 1)), b = c.pts[i], sx = c.x(i);
+  const ln = box.querySelector('.anl-scrub'), tip = box.querySelector('.anl-tip');
+  ln.hidden = false; ln.setAttribute('x1', sx); ln.setAttribute('x2', sx);
+  tip.hidden = false; tip.innerHTML = `<b>${rp(b[1])}</b><small>${esc(dayLabel(t2d(b[0]), T()))}</small>`;
+  tip.style.left = Math.max(0, Math.min(r.width - 110, (sx / c.W) * r.width - 55)) + 'px';
+}
+function anlScrubEnd(e) { const box = e.target.closest?.('.anl-chart'); if (!box) return; box.querySelector('.anl-scrub').hidden = true; box.querySelector('.anl-tip').hidden = true; }
+
+const light = (key, level, label) => `<div class="anl-light ${lvl(level)}"><i></i><span><small>${label}</small><b>${LV_TXT[key][lvl(level)]}</b></span></div>`;
+const kvGrid = (rows) => `<div class="anl-grid">${rows.filter(Boolean).map(([k, v, cls]) => `<div><small>${linkTerms(esc(k))}</small><b class="${cls || ''}">${v}</b></div>`).join('')}</div>`;
+const concl = (o, extra = '') => { const t = pick(o); return t ? `<div class="anl-concl ${simpleOn() ? 'simple' : ''}"><i data-lucide="${simpleOn() ? 'lightbulb' : 'activity'}"></i><p>${aiTxt(t)}${extra}</p></div>` : ''; };
+const sec = (a, key, icon, color, title, status, level, body) => foldHTML(`anl-${a.id}-${key}`, { icon, color, title, status: `${level ? `<span class="dot ${lvl(level)}"></span>` : ''}${status}`, cls: 'anl-sec', body });
+
+/** The analysis inside the share's detail sheet: folded until asked for, every part folded again inside. */
+function anlFold(a) {
+  const ai = anlAI(a.code), h = SH[a.code];
+  return foldHTML('anl-' + a.id, { icon: 'chart-line', color: '#6366F1', title: 'Analisis lengkap', status: ai ? `dianalisis ${ago(ai.at)}` : 'ringkasan, harga, fundamental, berita', cls: 'anl', body: h || ai || a.code in ANL.err || !cloudOn() ? anlBody(a) : '<div class="anl-load"><span class="spin-dot"></span>Mengambil riwayat harga…</div>' });
+}
+function anlBody(a) {
+  const ai = anlAI(a.code), A = ai?.ai || {}, h = SH[a.code], t = h ? tech(h.bars) : null, m = anlPosition(a, t?.price);
+  const pos = anlPosText(a, m), tt = anlTechText(t), asp = A.aspects || {};
+  const posLv = positionLevel(m.p.gainPct), trLv = trendLevel(t), busy = ANL.busy[a.code];
+  const yd = h ? dividendsByYear(h.divs).slice(0, 6) : [];
+  const head = `<div class="anl-bar"><button class="anl-simple ${simpleOn() ? 'on' : ''}" data-a="anlSimple"><i data-lucide="languages"></i>Bahasa sederhana<span class="sw ${simpleOn() ? 'on' : ''}"><i></i></span></button>
+    ${cloudOn() ? `<button class="anl-run" data-a="anlRun" data-id="${a.id}" ${busy ? 'disabled' : ''}><i data-lucide="${busy ? 'loader' : ai ? 'refresh-cw' : 'sparkles'}" class="${busy ? 'spin' : ''}"></i>${busy ? 'Menganalisis…' : ai ? 'Perbarui' : 'Buat analisis AI'}</button>` : ''}</div>
+    ${ANL.err[a.code] ? `<p class="anl-err"><i data-lucide="triangle-alert"></i>${esc(ANL.err[a.code])}</p>` : ''}
+    ${!cloudOn() ? '<p class="form-note">Analisis AI dan riwayat harga memakai cadangan online. Hubungkan dulu di Lainnya → Cadangan online.</p>' : ''}
+    ${busy ? `<div class="anl-busy"><div class="anl-orbit"><i></i><i></i><i></i></div><p id="anlStep-${a.id}">Mencari laporan keuangan terbaru…</p></div>` : ''}`;
+  const summary = `<div class="anl-sum"><div class="anl-lights">${light('pos', posLv, 'Posisi saya')}${light('trend', trLv, 'Tren harga')}${asp.fundamental ? light('fundamental', asp.fundamental.level, 'Fundamental') : ''}${asp.valuation ? light('valuation', asp.valuation.level, 'Valuasi') : ''}${asp.dividend ? light('dividend', asp.dividend.level, 'Dividen') : ''}${asp.risk ? light('risk', asp.risk.level, 'Risiko') : ''}</div>
+    ${A.summary ? `<ul class="anl-points">${((simpleOn() && A.summary.simple?.length ? A.summary.simple : A.summary.points) || []).map((x) => `<li>${aiTxt(x)}</li>`).join('')}</ul>` : `<p class="form-note">${cloudOn() ? 'Ketuk <b>Buat analisis AI</b> untuk ringkasan fundamental, valuasi, dividen, berita, dan risiko (±20–40 detik, memakai kuota Gemini Anda).' : ''}</p>`}
+    <p class="anl-disc"><i data-lucide="info"></i>Lampu menggambarkan kondisi, bukan saran beli atau jual. Keputusan tetap di tangan Anda.</p></div>`;
+  const sections = [
+    sec(a, 'pos', 'wallet', '#13A894', 'Posisi & imbal hasil saya', `${pctTxt(m.p.gainPct)} · ${rp(Math.round(m.p.value))}`, posLv, `${kvGrid([
+      ['Jumlah', `${m.lots.toLocaleString('id-ID')} lot`], ['Harga rata-rata', rp(Math.round(m.p.avg))], ['Modal', rp(Math.round(m.p.cost))], ['Nilai sekarang', rp(Math.round(m.p.value))],
+      ['Untung/rugi', `${rp(Math.round(m.p.gain))} (${pctTxt(m.p.gainPct)})`, m.p.gain >= 0 ? 'up' : 'down'], ['Dividen diterima', rp(m.p.income || 0)],
+      m.p.realized ? ['Untung/rugi penjualan', rp(Math.round(m.p.realized)), m.p.realized >= 0 ? 'up' : 'down'] : null,
+      ['Total imbal hasil', pctTxt(m.total), m.total >= 0 ? 'up' : 'down'], ['Per tahun', pctTxt(m.ann)], ['Lama memegang', m.days ? `${m.days} hari` : '–'],
+      ['Porsi portofolio', m.weight != null ? `${(m.weight * 100).toFixed(0)}%` : '–'], ['Harga impas', rp(Math.round(m.breakEven))]])}${t ? `<p class="form-note" style="margin:0 2px 4px">Memakai harga penutupan bursa terakhir ${rp(t.price)} (${esc(dayLabel(t2d(t.t), T()).toLowerCase())}).</p>` : ''}${concl(pos)}`),
+    sec(a, 'price', 'chart-line', '#3D8BFF', 'Harga & teknikal', t ? `${rp(t.price)} · 1 thn ${pctTxt(t.ret['1T'])}` : 'menunggu data', trLv, h ? `${anlChart(a, m, h.bars)}
+      ${t ? kvGrid([['1 minggu', pctTxt(t.ret['1M']), t.ret['1M'] >= 0 ? 'up' : 'down'], ['1 bulan', pctTxt(t.ret['1B']), t.ret['1B'] >= 0 ? 'up' : 'down'], ['3 bulan', pctTxt(t.ret['3B']), t.ret['3B'] >= 0 ? 'up' : 'down'], ['YTD', pctTxt(t.ret.YTD), t.ret.YTD >= 0 ? 'up' : 'down'], ['1 tahun', pctTxt(t.ret['1T']), t.ret['1T'] >= 0 ? 'up' : 'down'], ['5 tahun', pctTxt(t.ret['5T']), t.ret['5T'] >= 0 ? 'up' : 'down'],
+        ['52 minggu', `${rp(t.lo52)}–${rp(t.hi52)}`], ['MA50', t.ma50 ? rp(Math.round(t.ma50)) : '–'], ['MA200', t.ma200 ? rp(Math.round(t.ma200)) : '–'], ['RSI', t.rsi != null ? t.rsi.toFixed(0) : '–'], ['Volatilitas', t.vol != null ? `${(t.vol * 100).toFixed(0)}%/thn` : '–'], ['Penurunan terdalam', pctTxt(t.dd?.dd), 'down']]) : ''}
+      ${concl(tt)}${A.technical ? concl(A.technical) : ''}` : '<p class="form-note">Riwayat harga belum tersedia.</p>'),
+  ];
+  if (ai) {
+    const P = A.profile || {}, F = A.financials || {}, D = A.dividends || {};
+    sections.push(
+      sec(a, 'profile', 'landmark', '#0EA5E9', 'Profil perusahaan', esc([P.sector, P.marketCap].filter(Boolean).join(' · ') || P.name || ''), null, `${concl({ text: P.about, simple: P.simple })}
+        ${kvGrid([P.sector && ['Sektor', esc(P.sector)], P.industry && ['Industri', esc(P.industry)], P.marketCap && ['Kapitalisasi pasar', esc(P.marketCap)], P.listed && ['Tercatat sejak', esc(String(P.listed))]])}
+        ${P.segments?.length ? `<span class="anl-lab">Sumber pendapatan</span><div class="anl-list">${P.segments.map((s) => `<div><span>${esc(s.name)}</span><b>${esc(s.share || '')}</b></div>`).join('')}</div>` : ''}
+        ${P.shareholders?.length ? `<span class="anl-lab">Pemegang saham utama</span><div class="anl-list">${P.shareholders.map((s) => `<div><span>${esc(s.name)}</span><b>${esc(s.pct || '')}</b></div>`).join('')}</div>` : ''}`),
+      sec(a, 'fin', 'file-spreadsheet', '#6366F1', 'Laporan keuangan', esc(F.period || ''), asp.fundamental?.level, `${F.rows?.length ? `<div class="anl-table">${F.rows.map((r) => `<div><span>${aiTxt(r.label)}${r.note ? `<small>${aiTxt(r.note)}</small>` : ''}</span><b>${esc(r.value || '–')}</b><em class="${/^\s*-|turun/i.test(r.change || '') ? 'down' : 'up'}">${esc(r.change || '')}</em></div>`).join('')}</div>` : ''}${concl(F)}${concl(asp.fundamental)}`),
+      sec(a, 'val', 'scale', '#F59E0B', 'Rasio, valuasi & pesaing', esc((A.ratios || []).slice(0, 2).map((r) => `${r.key} ${r.value}`).join(' · ')), asp.valuation?.level, `${A.ratios?.length ? `<div class="anl-table ratios">${A.ratios.map((r) => `<div><span>${aiTxt(r.key)}${r.context ? `<small>${aiTxt(r.context)}</small>` : ''}</span><b>${esc(r.value || '–')}</b></div>`).join('')}</div>` : ''}
+        ${concl(A.valuation || asp.valuation)}
+        ${A.peers?.length ? `<span class="anl-lab">Dibanding pesaing</span><div class="anl-peers"><div class="hd"><span>Saham</span><span>${linkTerms('PER')}</span><span>${linkTerms('PBV')}</span><span>${linkTerms('ROE')}</span><span>Yield</span></div><div class="row me"><span>${esc(a.code)}</span><span>${esc((A.ratios || []).find((r) => /^per$/i.test(r.key))?.value || '–')}</span><span>${esc((A.ratios || []).find((r) => /^pbv$/i.test(r.key))?.value || '–')}</span><span>${esc((A.ratios || []).find((r) => /^roe$/i.test(r.key))?.value || '–')}</span><span>${esc((A.ratios || []).find((r) => /yield/i.test(r.key))?.value || '–')}</span></div>${A.peers.map((pp) => `<div class="row"><span>${esc(pp.code || pp.name)}</span><span>${esc(pp.per || '–')}</span><span>${esc(pp.pbv || '–')}</span><span>${esc(pp.roe || '–')}</span><span>${esc(pp.yield || '–')}</span></div>`).join('')}</div>` : ''}`),
+      sec(a, 'div', 'coins', '#10B981', 'Dividen', yd[0] ? `${yd[0].year}: ${rp(Math.round(yd[0].perShare))}/lembar` : esc(D.next || ''), asp.dividend?.level, `${yd.length ? `<span class="anl-lab">Dividen per lembar (data bursa)</span><div class="anl-bars">${(() => { const mx = Math.max(...yd.map((x) => x.perShare)); return yd.slice().reverse().map((x) => `<div><b>${rp(Math.round(x.perShare))}</b><i style="height:${Math.max(6, (x.perShare / mx) * 70)}px"></i><small>${x.year}</small></div>`).join(''); })()}</div>` : ''}
+        ${D.rows?.length ? `<div class="anl-table">${D.rows.map((r) => `<div><span>${esc(String(r.year))}</span><b>${esc(r.perShare || '–')}</b><em>${esc([r.yield && `yield ${r.yield}`, r.payout && `payout ${r.payout}`].filter(Boolean).join(' · '))}</em></div>`).join('')}</div>` : ''}
+        ${m.p.income ? `<p class="form-note">Yang sudah Anda terima: <b>${rp(m.p.income)}</b>.</p>` : ''}
+        ${D.next ? `<p class="anl-next"><i data-lucide="calendar"></i>${aiTxt(D.next)}</p>` : ''}${concl(D)}`),
+      sec(a, 'news', 'newspaper', '#EC4899', 'Berita & katalis', A.news?.length ? `${A.news.length} berita · terbaru ${esc(A.news[0].date || '')}` : '', asp.risk ? null : null, `${A.news?.length ? `<div class="anl-news">${A.news.map((n) => `<div><small>${esc(n.date || '')} · ${esc(n.source || '')}</small><b>${aiTxt(n.title)}</b><p>${aiTxt(n.summary)}</p></div>`).join('')}</div>` : ''}
+        ${A.catalysts?.length ? `<span class="anl-lab">Yang bisa mendorong kinerja</span><ul class="anl-ul good">${A.catalysts.map((x) => `<li>${aiTxt(x)}</li>`).join('')}</ul>` : ''}`),
+      sec(a, 'risk', 'triangle-alert', '#F43F5E', 'Risiko & yang perlu dipantau', `${(A.risks || []).length} risiko · ${(A.watch || []).length} hal dipantau`, asp.risk?.level, `${concl(asp.risk)}
+        ${A.risks?.length ? `<span class="anl-lab">Risiko utama</span><ul class="anl-ul bad">${A.risks.map((x) => `<li>${aiTxt(x)}</li>`).join('')}</ul>` : ''}
+        ${A.watch?.length ? `<span class="anl-lab">Perlu dipantau</span><ul class="anl-ul watch">${A.watch.map((x) => `<li>${aiTxt(x)}</li>`).join('')}</ul>` : ''}`),
+    );
+  }
+  if (cloudOn()) {
+    const qa = ai?.qa || [], asking = ANL.ask[a.code];
+    sections.push(sec(a, 'ask', 'sparkles', '#8B5CF6', 'Tanya AI soal saham ini', qa.length ? `${qa.length} pertanyaan` : 'mis. kenapa laba turun?', null, `<div class="anl-ask"><input class="field" id="anlQ-${a.id}" maxlength="300" placeholder="Tanya apa saja tentang ${esc(a.code)}…" autocomplete="off"><button class="btn2" data-a="anlAsk" data-id="${a.id}" ${asking ? 'disabled' : ''}><i data-lucide="${asking ? 'loader' : 'send'}" class="${asking ? 'spin' : ''}"></i>${asking ? 'Berpikir…' : 'Tanya'}</button></div>
+      <div class="anl-chips">${['Kenapa harganya bergerak begini?', 'Apa arti laporan keuangan terakhir?', 'Seberapa aman dividennya?', 'Apa risiko terbesarnya?'].map((q) => `<button class="chip" data-a="anlQuick" data-id="${a.id}" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+      ${qa.map((x) => `<div class="anl-qa"><b>${esc(x.q)}</b><p>${aiTxt(x.a).replace(/\n/g, '<br>')}</p>${x.sources?.length ? `<small>Sumber: ${x.sources.slice(0, 3).map((s) => /^https?:\/\//.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : '').join(' · ')}</small>` : ''}</div>`).join('')}`));
+  }
+  if (ai) sections.push(sec(a, 'src', 'book-open', '#64748B', 'Sumber & catatan', `${(ai.sources || []).length} sumber · ${esc(String(A.asOf || ai.at || '').slice(0, 10))}`, null, `${ai.grounded === false ? '<p class="anl-err"><i data-lucide="info"></i>Analisis ini dibuat tanpa pencarian web, jadi angka bisa tidak terbaru. Coba Perbarui lagi nanti.</p>' : ''}
+    ${(ai.sources || []).length ? `<div class="anl-src">${ai.sources.map((s) => /^https?:\/\//.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener"><i data-lucide="external-link"></i>${esc(s.title)}</a>` : '').join('')}</div>` : ''}
+    <p class="form-note">Dibuat ${esc(dayLabel(String(ai.at).slice(0, 10), T()).toLowerCase())} oleh ${esc((ai.model || 'Gemini').replace('gemini-', 'Gemini '))} dari sumber publik. Harga & riwayat dari Yahoo Finance (bisa tertunda). Informasi ini bukan rekomendasi beli atau jual; periksa laporan resmi di idx.co.id sebelum mengambil keputusan.</p>`));
+  return `${head}${summary}<div class="anl-secs">${sections.join('')}</div>`;
+}
+function anlRedraw(id) { const sh = $('layer').querySelector(`.sheet[data-key="asset:${id}"]`); if (sh) { sheetKey = 'asset:' + id; sAsset(id); } }
+async function anlEnsure(id) {
+  const a = ASSETS().find((x) => x.id === id); if (!a || !a.code || SH[a.code] || ANL.busyH?.[a.code]) return;
+  if (!cloudOn()) { anlRedraw(id); return; }
+  (ANL.busyH ||= {})[a.code] = true;
+  try { SH[a.code] = await cloud.stockHistory(a.code); delete ANL.err[a.code]; }
+  catch (e) { ANL.err[a.code] = cloud.cloudError(e); }
+  finally { ANL.busyH[a.code] = false; anlRedraw(id); }
+}
+const ANL_STEPS = ['Mengambil riwayat harga…', 'Mencari laporan keuangan terbaru…', 'Membandingkan dengan pesaing…', 'Membaca berita 12 bulan terakhir…', 'Menimbang risiko…', 'Menulis ringkasan dalam dua gaya bahasa…'];
+async function anlRun(id) {
+  const a = ASSETS().find((x) => x.id === id); if (!a?.code || ANL.busy[a.code]) return;
+  ANL.busy[a.code] = true; delete ANL.err[a.code]; anlRedraw(id);
+  let k = 0; const tick = setInterval(() => { const el = $('anlStep-' + id); if (el) { el.classList.remove('in'); void el.offsetWidth; el.textContent = ANL_STEPS[++k % ANL_STEPS.length]; el.classList.add('in'); } }, 3200);
+  try {
+    if (!SH[a.code]) { try { SH[a.code] = await cloud.stockHistory(a.code); } catch { /* the AI can still run */ } }
+    const h = SH[a.code], t = h ? tech(h.bars) : null, m = anlPosition(a, t?.price);
+    const res = await cloud.stockAnalysis(a.code, anlFacts(a, t, m));
+    const prev = anlAI(a.code);
+    store.setSetting('stockAI', { ...(store.data.settings.stockAI || {}), [a.code]: { ...res, qa: prev?.qa || [] } });
+    FOLD.add(`anl-${a.id}-pos`); // after the first analysis the summary is followed by the position
+    toast(`Analisis ${a.code} selesai`);
+  } catch (e) { ANL.err[a.code] = cloud.cloudError(e); }
+  finally { clearInterval(tick); ANL.busy[a.code] = false; anlRedraw(id); }
+}
+async function anlAsk(id, q) {
+  const a = ASSETS().find((x) => x.id === id); if (!a?.code) return;
+  const question = (q || $('anlQ-' + id)?.value || '').trim(); if (!question) { toast('Tulis pertanyaannya dulu'); return; }
+  if (ANL.ask[a.code]) return;
+  ANL.ask[a.code] = true; anlRedraw(id);
+  const ai = anlAI(a.code), A = ai?.ai || {};
+  const ctx = JSON.stringify({ ringkasan: A.summary?.points, aspek: A.aspects, rasio: (A.ratios || []).slice(0, 8), periode: A.financials?.period });
+  try {
+    const r = await cloud.stockAsk(a.code, question, ctx);
+    const cur = anlAI(a.code) || { at: new Date().toISOString(), ai: {}, sources: [], qa: [] };
+    store.setSetting('stockAI', { ...(store.data.settings.stockAI || {}), [a.code]: { ...cur, qa: [{ q: question, a: r.answer, sources: r.sources || [], at: r.at }, ...(cur.qa || [])].slice(0, 8) } });
+  } catch (e) { toast(cloud.cloudError(e)); }
+  finally { ANL.ask[a.code] = false; anlRedraw(id); }
+}
+/** A short explanation bubble under a tapped term. */
+function showTerm(el) {
+  document.querySelectorAll('.term-pop').forEach((x) => x.remove());
+  const t = termByKey(el.dataset.t); if (!t) return;
+  const host = el.closest('.sheet-body') || app(), hr = host.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const pop = document.createElement('div'); pop.className = 'term-pop';
+  pop.innerHTML = `<b>${esc(t.name)}</b><p>${esc(t.text)}</p>`;
+  host.appendChild(pop);
+  const left = Math.max(8, Math.min(hr.width - pop.offsetWidth - 8, r.left - hr.left - 20));
+  pop.style.left = left + 'px'; pop.style.top = r.bottom - hr.top + host.scrollTop + 6 + 'px';
 }
 
 /* ================= foldable cards ================= */
@@ -2558,6 +2772,7 @@ function sAsset(id) {
       ${p.units ? `<div class="kv"><span>Harga rata-rata beli</span><b>${priceTxt(p.avg)}</b></div><div class="kv"><span>Modal</span><b>${money(p.cost)}</b></div>` : ''}
       ${p.realized ? `<div class="kv"><span>Untung/rugi dari penjualan</span><b class="${p.realized >= 0 ? 'up' : 'down'}">${signed(p.realized)}</b></div>` : ''}
       ${p.income ? `<div class="kv"><span>Dividen/kupon/bunga diterima</span><b class="up">+${rp(p.income)}</b></div>` : ''}</div>
+    ${a.type === 'saham' && a.code ? anlFold(a) : ''}
     <span class="lab">Harga sekarang per ${t.lot ? 'lembar' : t.unit}${a.priceAt ? ` · diperbarui ${ago(a.priceAt)}` : ''}</span>
     <div class="inv-price"><input class="field" id="ipPrice" inputmode="decimal" value="${a.price ? String(a.price).replace('.', ',') : ''}" placeholder="0" autocomplete="off"><button class="btn2" data-a="ipSave" data-id="${a.id}"><i data-lucide="check"></i>Simpan harga</button></div>
     <div class="seg" id="ifSeg" style="margin:6px 0 12px"><span class="pill"></span>${[['buy', 'Beli'], ['sell', 'Jual'], ['income', a.type === 'saham' ? 'Dividen' : a.type === 'obligasi' ? 'Kupon' : 'Hasil']].map(([k, l]) => `<button class="${m === k ? 'on' : ''}" data-a="ifMode" data-v="${k}" ${k === 'sell' && !p.units ? 'disabled' : ''}>${l}</button>`).join('')}</div>
@@ -2826,6 +3041,7 @@ function bindEvents() {
     if (e.key === 'Escape') { if ($('layer').innerHTML) closeSheet(); else if (!$('composer').hidden) closeComposer(); else if (!$('drill').hidden) closeDrill(); return; }
     if (e.key === 'Enter' && e.target.id === 'rcReal') { e.preventDefault(); const b = $('rcGo'); if (b && !b.disabled) b.click(); return; }
     if (e.key === 'Enter' && e.target.id === 'rcNl') { e.preventDefault(); rcAdd(); return; }
+    if (e.key === 'Enter' && e.target.id?.startsWith('anlQ-')) { e.preventDefault(); anlAsk(e.target.id.slice(5)); return; }
     if (e.key === 'Enter' && e.target.id === 'cfSub') { e.preventDefault(); cfAddSub(); return; }
     if (e.key === 'Enter' && (e.target.id === 'brkAmt' || e.target.id === 'brkFee')) { e.preventDefault(); bmSave(); return; }
     if (e.key === 'Enter' && e.target.id === 'sbName') { e.preventDefault(); sbRename(); return; }
@@ -2843,6 +3059,9 @@ function bindEvents() {
   document.addEventListener('mousedown', (e) => { if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return; const t = e.target.closest('.tx[data-id]'); if (t && e.button === 0 && !e.target.closest('#layer')) startLongPress(t); });
   ['touchend', 'touchcancel', 'mouseup'].forEach((ev) => document.addEventListener(ev, () => { if (lpT) cancelLongPress(); }));
   document.addEventListener('contextmenu', (e) => { if (e.target.closest('.tx[data-id]') || e.target.closest('[data-lp]')) e.preventDefault(); });
+  document.addEventListener('pointermove', anlScrub);
+  document.addEventListener('pointerdown', (e) => { anlScrub(e); if (!e.target.closest?.('.term,.term-pop')) document.querySelectorAll('.term-pop').forEach((x) => x.remove()); });
+  document.addEventListener('pointerup', anlScrubEnd); document.addEventListener('pointerleave', anlScrubEnd, true);
   // hold a category or subcategory chip in a picker to manage it
   let chipT = null, chipXY = null;
   document.addEventListener('pointerdown', (e) => {
@@ -3374,7 +3593,13 @@ function onClick(e) {
       }
       break;
     }
-    case 'fold': toggleFold(d.id); break;
+    case 'fold': { toggleFold(d.id); const am = /^anl-([^-]+)$/.exec(d.id); if (am && FOLD.has(d.id)) anlEnsure(am[1]); break; }
+    case 'anlSimple': store.setSetting('anlSimple', !store.data.settings.anlSimple); { const sh = $('layer').querySelector('.sheet[data-key^="asset:"]'); if (sh) { const id = sh.dataset.key.slice(6); sheetKey = sh.dataset.key; sAsset(id); } } break;
+    case 'anlRun': anlRun(d.id); break;
+    case 'anlRange': ANL.range[d.id] = d.v; anlRedraw(d.id); break;
+    case 'anlAsk': anlAsk(d.id); break;
+    case 'anlQuick': anlAsk(d.id, d.q); break;
+    case 'term': showTerm(el); break;
     case 'invAtur': sInvTypes(); break;
     case 'insMore': { const box = el.previousElementSibling; if (box && box.hidden) { springOpen(box); el.innerHTML = '<i data-lucide="chevron-up"></i>Ringkas'; } else if (box) { box.hidden = true; const n = box.parentElement.querySelectorAll('.insight').length; el.innerHTML = `<i data-lucide="chevron-down"></i>Lihat semua (${n})`; } icons(); break; }
     case 'brkNew': sBrkForm(null); break;
@@ -3442,6 +3667,7 @@ export async function start() {
   setTimeout(() => { S.dispTotal = heroVal(); setOdo($('odo'), S.dispTotal); }, 450);
   setTimeout(() => app().classList.remove('boot'), 1600);
   maybeOfferRecon();
+  if (location.hostname === 'localhost') window.__dipAnl = { setHist: (h) => { SH[h.code] = h; }, setAI: (code, v) => store.setSetting('stockAI', { ...(store.data.settings.stockAI || {}), [code]: v }) };
   if (location.hostname === 'localhost') window.__dipFx = { in: () => planeIn({ from_name: 'Nadia', payload: { amount: 60500 } }, () => {}), out: () => planeOut(null, 'Terkirim ke Nadia · Rp60.500'), invite: () => inviteFx({ from_name: 'Nadia', from_email: 'n@contoh.com' }, () => {}) };
   if (cloudOn()) setTimeout(() => partnerPoll(true), 3000);
   setInterval(() => { if (!document.hidden) partnerPoll(); }, 60000);

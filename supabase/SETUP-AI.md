@@ -53,3 +53,21 @@ Fungsi kedua, `stock-price`, mengambil harga saham Indonesia terbaru untuk fitur
 
 Sumber harganya tidak resmi (data publik Yahoo Finance, kode saham + ".JK") dan bisa tertunda atau berhenti.
 Kalau gagal, aplikasi tetap memakai harga yang diisi manual di halaman aset.
+
+## Analisis saham (fungsi `stock-analysis`)
+
+Kartu **Analisis lengkap** di detail saham memakai fungsi ini: riwayat harga & dividen 5 tahun (Yahoo Finance) dan
+analisis Gemini dengan **Google Search** (laporan keuangan, rasio, pesaing, berita, risiko, beserta sumbernya), plus
+Tanya AI. Kunci Gemini yang dipakai sama dengan baca struk (`GEMINI_KEYS` / `GEMINI_API_KEY` + `GEMINI_OWNER_EMAIL`),
+jadi tidak perlu secret baru.
+
+1. Edge Functions → **Deploy a new function** → **Via Editor** → nama `stock-analysis`.
+2. Tempel seluruh isi `supabase/functions/stock-analysis/index.ts` → **Deploy**. Biarkan **Verify JWT** menyala.
+3. Di HP: Dompet → Investasi → ketuk saham (mis. BBCA) → **Analisis lengkap** → **Buat analisis AI**.
+
+Catatan:
+- Satu analisis = satu atau dua permintaan Gemini dengan pencarian web; Tanya AI = satu permintaan per pertanyaan.
+  Hasil disimpan dan ikut cadangan online, jadi membuka ulang tidak memakai kuota.
+- Kalau pencarian web tidak tersedia untuk kunci/kuota Anda, fungsi otomatis mencoba tanpa pencarian dan aplikasi
+  memberi tanda "dibuat tanpa pencarian web" (angka bisa tidak terbaru).
+- Analisis bersifat informasi dan edukasi: tidak memberi saran beli/jual/tahan atau target harga.

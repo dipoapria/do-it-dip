@@ -36,6 +36,7 @@ export function cloudError(e: unknown): string {
   if (/row-level security|violates row/i.test(m)) return 'Akun belum terhubung, atau undangan tidak berlaku.';
   if (/relation .*backups|does not exist|42P01|PGRST205/i.test(m)) return 'Tabel cadangan belum dibuat di Supabase (jalankan supabase/setup.sql).';
   if (/belum punya kunci gemini/i.test(m)) return 'Akun ini belum punya kunci Gemini sendiri';
+  if (/stock-analysis not found|function not found|requested function/i.test(m)) return 'Fungsi stock-analysis belum dipasang di Supabase (lihat supabase/SETUP-AI.md).';
   if (/same.*(old|previous)|different from the old/i.test(m)) return 'Kata sandi baru harus berbeda dari yang lama.';
   if (/reauthenticat/i.test(m)) return 'Demi keamanan, keluar lalu masuk lagi sebelum mengganti kata sandi.';
   if (/jwt|not authenticated|401/i.test(m)) return 'Sesi login berakhir. Masuk lagi.';
@@ -178,3 +179,21 @@ export async function answerInbox(id: string, status: 'done' | 'declined'): Prom
   const { error } = await c.from('inbox').update({ status }).eq('id', id);
   if (error) throw error;
 }
+
+/* ---------- share analysis (see supabase/functions/stock-analysis) ---------- */
+async function stockFn<T>(body: Record<string, unknown>): Promise<T> {
+  const c = await sb();
+  const { data, error } = await c.functions.invoke('stock-analysis', { body });
+  if (error) {
+    let msg = error.message;
+    try { const ctx = (error as { context?: Response }).context; if (ctx) { if (ctx.status === 404) msg = 'stock-analysis not found'; else { const b = await ctx.json(); if (b?.error) msg = b.error; } } } catch { /* keep message */ }
+    throw new Error(msg);
+  }
+  return data as T;
+}
+export interface StockHistory { code: string; name: string; price: number | null; bars: [number, number, number][]; divs: [number, number][]; at: string }
+export const stockHistory = (code: string) => stockFn<StockHistory>({ mode: 'history', code });
+export interface StockAnalysis { code: string; name: string; ai: Record<string, unknown>; sources: { url: string; title: string }[]; grounded: boolean; model: string; at: string }
+export const stockAnalysis = (code: string, facts: unknown) => stockFn<StockAnalysis>({ mode: 'analysis', code, facts });
+export interface StockAnswer { answer: string; sources: { url: string; title: string }[]; model: string; grounded?: boolean; at: string }
+export const stockAsk = (code: string, question: string, context: string) => stockFn<StockAnswer>({ mode: 'ask', code, question, context });
