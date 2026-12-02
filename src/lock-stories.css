@@ -911,3 +911,48 @@ svg.lucide.spin{animation:rfSpin .9s linear infinite}
 .term-pop b{display:block;font-size:13px;margin-bottom:4px}
 .term-pop p{margin:0;font-size:12.5px;line-height:1.45;opacity:.9}
 .sheet-body{position:relative}
+
+/* investments: deposito, SBN, reksadana, emas */
+.ix-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:14px;background:var(--surface-2);margin:0 0 12px}
+.ix-seg button{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;border-radius:11px;font-weight:700;font-size:12.5px;color:var(--ink-2);transition:background .25s,color .2s,box-shadow .25s,transform .2s var(--spring)}
+.ix-seg button:active{transform:scale(.95)}
+.ix-seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 2px 8px -3px rgba(15,42,46,.3)}
+.ix-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 4px}
+.ix-act{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 12px 11px;border-radius:16px;background:var(--surface-2);text-align:left;animation:ixPop .5s var(--spring) both;animation-delay:calc(var(--i,0) * 60ms + 80ms);transition:transform .2s var(--spring)}
+.ix-act:active{transform:scale(.95)}
+.ix-act svg.lucide{width:18px;height:18px;color:var(--brand);margin-bottom:4px}
+.ix-act b{font-size:13px}
+.ix-act small{font-size:11px;color:var(--ink-3);font-weight:600}
+.ix-acts .ix-act:last-child:nth-child(odd){grid-column:span 2}
+@keyframes ixPop{from{opacity:0;transform:translateY(10px) scale(.94)}}
+.ix-next,.ix-alert{display:flex;gap:12px;align-items:center;padding:12px 12px 12px 14px;margin:0 0 12px;border-radius:18px;animation:ixPop .55s var(--spring) both}
+.ix-next{background:color-mix(in srgb,var(--in) 9%,var(--surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--in) 30%,transparent)}
+.ix-next>svg.lucide{width:22px;height:22px;color:var(--in);flex:none}
+.ix-next small{display:block;font-size:11.5px;color:var(--ink-3);font-weight:600}
+.ix-next b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.ix-next em{font-style:normal;font-size:11.5px;color:var(--ink-3);font-weight:700}
+.ix-alert{background:color-mix(in srgb,var(--brand) 10%,var(--surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--brand) 35%,transparent)}
+.ix-alert.warn{background:color-mix(in srgb,#F0A010 12%,var(--surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,#F0A010 40%,transparent)}
+.ix-alert>svg.lucide{width:22px;height:22px;flex:none;color:var(--brand)}
+.ix-alert.warn>svg.lucide{color:#C98A00}
+.ix-alert>div,.ix-due>div{flex:1;min-width:0}
+.ix-alert b,.ix-due b{display:block;font-size:13.5px}
+.ix-alert small,.ix-due small{display:block;font-size:11.5px;color:var(--ink-2);line-height:1.45}
+.ix-dues{display:grid;gap:8px;margin:0 0 12px}
+.ix-due{display:flex;gap:10px;align-items:center;padding:10px 10px 10px 12px;border-radius:18px;background:color-mix(in srgb,var(--c) 9%,var(--surface));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--c) 35%,transparent);animation:ixPop .5s var(--spring) both;animation-delay:calc(var(--i,0) * 70ms)}
+.ix-due .btn2{flex:none;padding:9px 12px}
+.ix-warn{color:#C98A00;font-weight:700}
+.ix-opts{display:grid;gap:8px;margin:0 0 14px}
+.ix-opt{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--surface-2);text-align:left;transition:box-shadow .25s,background .25s,transform .2s var(--spring)}
+.ix-opt:active{transform:scale(.97)}
+.ix-opt.on{box-shadow:inset 0 0 0 2px var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--surface))}
+.ix-opt svg.lucide{width:20px;height:20px;color:var(--brand);flex:none}
+.ix-opt b{display:block;font-size:13.5px}
+.ix-opt small{display:block;font-size:11.5px;color:var(--ink-3);font-weight:600}
+.ix-sw{border-top:0;margin:4px 0 12px;padding:12px 14px;border-radius:16px;background:var(--surface-2)}
+.ix-sw>span:first-child{align-items:flex-start}
+.ix-sw>span:first-child>span{display:flex;flex-direction:column;gap:2px;color:var(--ink);font-weight:700}
+.ix-sw svg.lucide{margin-top:2px}
+.ix-prev b{color:var(--ink)}
+.ix-all{margin:-4px 0 12px}
+@media (prefers-reduced-motion:reduce){.ix-act,.ix-next,.ix-alert,.ix-due{animation:none}}

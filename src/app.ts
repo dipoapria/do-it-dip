@@ -8,7 +8,7 @@ import {
   PiggyBank, TrendingUp, TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Cloud, Database, SlidersHorizontal, ChartLine, Lightbulb, Newspaper, Activity, ListChecks, ExternalLink, Languages, Loader, Delete, Copy, Trash2, Lock, Tags,
   CloudUpload, Download, Upload, MonitorSmartphone, Sun, Moon, User, Laptop, Store, Users, Layers, Pointer, Pencil, Palette,
   Presentation, Minimize, Flame, Clapperboard, Camera, ImagePlus, FileSpreadsheet, ScanLine, Receipt, KeyRound, TriangleAlert, RotateCcw,
-  ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock,
+  ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock, CalendarCheck, ClipboardPen,
   HandCoins, Handshake, Target, Plane, Car, Bike, Heart, Baby, Gem, BriefcaseBusiness, Package, Wrench, ChartCandlestick, Archive, ChartColumn,
 } from 'lucide';
 import { allocated, debtDone, debtLeft, debtPaid, etaMonths, goalLeft, goalPct, goalSaved, monthlyNeed, netWorth, openingTx, paymentTx, isDebtWallet, monthlyInstalments, dsr } from './plan.ts';
@@ -20,7 +20,8 @@ import * as cloud from './cloud.ts';
 import { scanWithTesseract } from './scan.ts';
 import { readWithAI } from './ai-receipt.ts';
 import { productLabel, receiptTitle } from './names.ts';
-import { ALL_TYPES, ASSET_TYPES, buyTx, incomeTx, invWallet, isInvWallet, parseDec, portfolio, position, sellTx, unitsLabel } from './invest.ts';
+import { ALL_TYPES, ASSET_TYPES, buyByAmount, buyTx, incomeLabel, incomeTx, INV_OPEN, invWallet, isInvWallet, oversold, parseDec, portfolio, position, sellByAmount, sellTx, unitsLabel } from './invest.ts';
+import { addMonthsISO, daysLeft, duePays, isMatured, matchPay, migrateAsset, needsDetails, nextPay, rollOver, sbnPayDay, schedule, taxOf, TENORS } from './invfixed.ts';
 import { extract, NeedPassword } from './filetext.ts';
 import { guessRow, linesToStatement, rowsToStatement } from './statement.ts';
 import { KW, kwBest } from './model.ts';
@@ -46,7 +47,7 @@ const ICONS = {
   TrendingDown, ShieldCheck, X, Check, Calendar, Info, Brain, Settings2, Pin, Scale, CheckCheck, Search, History, Merge, Percent, Send, Minus, UserPlus, Inbox, Tag, ArrowDownToLine, ArrowUpFromLine, Cloud, Database, SlidersHorizontal, ChartLine, Lightbulb, Newspaper, Activity, ListChecks, ExternalLink, Languages, Loader, Delete, Copy, Trash2, Lock, Tags, CloudUpload, Download, Upload,
   MonitorSmartphone, Sun, Moon, User, Laptop, Store, Users, Layers, Pointer, Pencil, Palette, Presentation, Minimize, Flame, Clapperboard,
   Camera, ImagePlus, FileSpreadsheet, ScanLine, Receipt, KeyRound, TriangleAlert, RotateCcw,
-  ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock,
+  ScanFace, PartyPopper, Play, Hourglass, CloudDownload, RefreshCw, LogOut, Mail, LogIn, Repeat, FileDown, SkipForward, CalendarClock, CalendarCheck, ClipboardPen,
   HandCoins, Handshake, Target, Plane, Car, Bike, Heart, Baby, Gem, BriefcaseBusiness, Package, Wrench, ChartCandlestick, Archive, ChartColumn,
 };
 function icons() { createIcons({ icons: ICONS, attrs: { 'stroke-width': 2.2 } }); }
@@ -1340,10 +1341,10 @@ function sTx(id) {
     <div class="kv" style="border-top:0"><span>Kategori</span><b>${t.type === 'tf' ? (t.debt ? c.n : 'Transfer') : `${c.n} · ${esc(t.sub)}`}</b></div>
     <div class="kv"><span>${t.type === 'tf' ? 'Dari → Ke' : 'Dompet'}</span><b>${t.type === 'tf' ? `${esc(w.name)} → ${esc(W(t.to).name)}` : esc(w.name)}</b></div>${t.type === 'tf' && feeMap()[t.id] ? `<button class="kv kv-btn" data-a="tx" data-id="${feeMap()[t.id].id}"><span>Biaya admin</span><b>${rp(feeMap()[t.id].amount)} · ${esc(feeMap()[t.id].sub)}<i data-lucide="chevron-right"></i></b></button><div class="kv"><span>Keluar dari ${esc(w.name)}</span><b>${rp(t.amount + feeMap()[t.id].amount)}</b></div>` : ''}${t.feeOf && TX().some((x) => x.id === t.feeOf) ? `<button class="kv kv-btn" data-a="tx" data-id="${t.feeOf}"><span>Biaya untuk</span><b>${esc(TX().find((x) => x.id === t.feeOf).note)}<i data-lucide="chevron-right"></i></b></button>` : ''}
     ${t.rcpt && TX().filter((x) => x.rcpt === t.rcpt).length > 1 ? `<button class="kv kv-btn" data-a="rcptOpen" data-id="${t.rcpt}"><span>Bagian dari struk</span><b>${esc(t.rcptName || 'Struk')}<i data-lucide="chevron-right"></i></b></button>` : ''}${t.split ? `<div class="kv"><span>Bayar bersama</span><b>Bagian Anda dari ${rp(t.split.total)} · ${t.split.n} orang</b></div>` : ''}${t.from ? `<div class="kv"><span>Dikirim oleh</span><b><i data-lucide="send"></i>${esc(t.from)}</b></div>` : ''}
-    <div class="kv"><span>Tanggal</span><b>${longDate(t.date)}</b></div>
+    <div class="kv"><span>Tanggal</span><b>${longDate(t.date)}</b></div>${t.est ? '<div class="kv"><span>Dicatat</span><b>Otomatis · perkiraan bersih</b></div>' : ''}
     <div class="kv"><span>Buku</span><b>${(BOOKS[t.book] || BOOKS.pribadi).n}</b></div>${t.type === 'out' && !t.debt && !t.inv ? `<button class="kv kv-btn" data-a="txFixed" data-id="${t.id}"><span><i data-lucide="lock"></i>Pengeluaran tetap</span><span class="sw ${t.fixed ? 'on' : ''}" role="switch" aria-checked="${!!t.fixed}"><i></i></span></button>` : ''}${t.items?.length ? `<div class="kv tx-items"><span>Produk</span><div>${t.items.map((it) => `<div><span>${esc(it.name)}${it.qty > 1 && !/\(\d/.test(it.name) ? ` ×${it.qty}` : ''}</span><b>${rp(it.amount)}</b></div>`).join('')}</div></div>` : ''}${rule ? `<div class="kv"><span>Berulang</span><b>${scheduleLabel(rule)} · ${rule.auto ? 'otomatis' : 'tanya dulu'}</b></div>` : ''}</div>
   ${t.type === 'out' && !t.split && !t.adj && !t.feeOf && !t.debt && !t.inv && !t.from ? `<button class="btn2 wide sp-open" data-a="spTx" data-id="${t.id}"><i data-lucide="users"></i>Bagi tagihan (bayar bersama)</button>` : ''}
-  ${t.debt ? `<button class="btn2 wide" data-a="debt" data-id="${t.debt}"><i data-lucide="hand-coins"></i>Buka catatan utang & piutang</button>` : t.inv ? `<button class="btn2 wide" data-a="asset" data-id="${t.inv}"><i data-lucide="chart-candlestick"></i>Buka aset investasi</button>` : txButtons(t, rule)}
+  ${t.debt ? `<button class="btn2 wide" data-a="debt" data-id="${t.debt}"><i data-lucide="hand-coins"></i>Buka catatan utang & piutang</button>` : t.inv ? (ASSETS().some((x) => x.id === t.inv) ? `<div class="btn-row"><button class="btn2" data-a="ixEdit" data-id="${t.id}"><i data-lucide="pencil"></i>Ubah</button><button class="btn2" data-a="asset" data-id="${t.inv}"><i data-lucide="chart-candlestick"></i>Buka aset</button></div>` : '') : txButtons(t, rule)}
   ${t.debtInit ? '' : `<button class="danger" data-a="del" data-id="${t.id}">Hapus transaksi</button>`}`);
 }
 function txButtons(t, rule) {
@@ -1508,6 +1509,7 @@ const dueAsk = () => RULES().filter((r) => !r.auto && (r.book || 'pribadi') === 
 /** Record what is due for "automatic" rules. Ids are fixed per date, so running it twice (or on two devices) never duplicates. */
 function runRecurring() {
   if (!store.data.settings.onboarded) return;
+  const ixn = ixMigrate() + ixRun();
   const made = [];
   for (const r of store.data.rules) {
     if (!r.auto) continue;
@@ -1516,7 +1518,8 @@ function runRecurring() {
     store.saveRule({ ...r, last: ds[ds.length - 1] });
   }
   if (made.length) { refresh(); toast(made.length === 1 ? `${made[0]} dicatat otomatis` : `${made.length} transaksi berulang dicatat otomatis`); }
-  else if (dueAsk().length && PANELS[0]) { renderPanel(0); icons(); setOdo($('odo'), S.dispTotal, true); }
+  else if (ixn) refresh();
+  else if ((dueAsk().length || ixDueList(false).length) && PANELS[0]) { renderPanel(0); icons(); setOdo($('odo'), S.dispTotal, true); }
 }
 function recordDue(id, amount) {
   const r = store.data.rules.find((x) => x.id === id); if (!r) return;
@@ -1526,9 +1529,9 @@ function recordDue(id, amount) {
   markFresh([t]); closeSheet(); refresh(); toast(`${r.note} dicatat · ${rp(t.amount)}`);
 }
 function dueCardHTML() {
-  const list = dueAsk(); if (!list.length) return '';
-  return `<div class="sec-h st" style="--i:4"><h3>Jatuh tempo</h3><small>${list.length} menunggu dicatat</small></div>
-  <div class="list due st" style="--i:4">${list.map(({ r, d }) => { const c = ruleCat(r); return `<div class="tx due-row">
+  const list = dueAsk(), inv = isPersonal() ? ixDueList(false) : []; if (!list.length && !inv.length) return '';
+  return `<div class="sec-h st" style="--i:4"><h3>Jatuh tempo</h3><small>${list.length ? `${list.length} menunggu dicatat` : `${inv.length} investasi`}</small></div>
+  <div class="list due st" style="--i:4">${inv.map(ixDueRow).join('')}${list.map(({ r, d }) => { const c = ruleCat(r); return `<div class="tx due-row">
     <button class="due-main" data-a="dueOpen" data-id="${r.id}"><span class="ic" style="--c:${c.c}"><i data-lucide="${c.i}"></i></span><span class="tx-main"><b>${esc(r.note)}</b><small>${dayLabel(d[0], T())}${d.length > 1 ? ` · +${d.length - 1} lagi` : ''} · ${money(r.amount)}</small></span></button>
     <button class="due-go" data-a="dueRec" data-id="${r.id}" aria-label="Catat ${esc(r.note)}"><i data-lucide="check"></i>Catat</button></div>`; }).join('')}</div>`;
 }
@@ -2644,16 +2647,17 @@ function invHTML() {
   const stale = all.filter((a) => a.type === 'saham' && a.code).length > 0;
   const row = ({ a, p }) => { const t = ASSET_TYPES[a.type];
     return `<button class="tx inv-row${p.units ? '' : ' closed'}" data-a="asset" data-id="${a.id}"><span class="ic" style="--c:${t.c}"><i data-lucide="${t.i}"></i></span>
-      <span class="tx-main"><b>${esc(a.name)}</b><small>${p.units ? `${unitsLabel(a, p.units)} · ${priceTxt(a.price)}` : 'Sudah dijual semua'}</small></span>
-      <span class="inv-val"><b class="m">${mask(rp(p.value))}</b>${p.units && show ? `<small class="${p.gain >= 0 ? 'up' : 'down'}">${signed(p.gain)}${pctSigned(p.gainPct)}</small>` : ''}</span></button>`; };
+      <span class="tx-main"><b>${esc(a.name)}</b><small>${ixT(a.type) ? ixRowSub(a, p) : p.units ? `${unitsLabel(a, p.units)} · ${priceTxt(a.price)}` : 'Sudah dijual semua'}</small></span>
+      <span class="inv-val"><b class="m">${mask(rp(p.value))}</b>${p.units && show ? (a.type === 'deposito' ? (p.income ? `<small class="up">+${rp(p.income)} bunga</small>` : '') : Math.round(p.gain) || !ixT(a.type) ? `<small class="${p.gain >= 0 ? 'up' : 'down'}">${signed(p.gain)}${pctSigned(p.gainPct)}</small>` : '') : ''}</span></button>`; };
   return `<div class="sec-h"><h3>Investasi</h3><span class="sec-acts">${all.length ? `<small>${rows.filter((r) => r.p.units).length} aset aktif${hiddenN ? ` · ${hiddenN} disembunyikan` : ''}</small>` : ''}${all.length ? `<button class="sec-btn" data-a="invAtur" aria-label="Atur jenis investasi"><i data-lucide="sliders-horizontal"></i>Atur</button>` : ''}</span></div>
   ${all.length ? `<div class="card nw-card">
     <div class="nw-big">${mask(money(tot.value))}</div>
     <div class="nw-rows"><span>Modal yang ditanam</span><b>${mask(money(tot.cost))}</b><span>Untung/rugi berjalan</span><b class="${tot.gain >= 0 ? 'in' : 'out'}">${mask(`<span class="m">${signed(tot.gain)}${pctSigned(tot.gainPct)}</span>`)}</b>
       ${tot.realized ? `<span>Untung/rugi dari penjualan</span><b class="${tot.realized >= 0 ? 'in' : 'out'}">${mask(`<span class="m">${signed(tot.realized)}</span>`)}</b>` : ''}${tot.income ? `<span>Dividen, kupon, bunga</span><b class="in">${mask(`<span class="m">+${rp(tot.income)}</span>`)}</b>` : ''}</div></div>` : ''}
 
+  ${ixDueHTML()}
   ${brkHTML(show, mask)}
-  ${rows.length ? `<div class="list">${rows.map(row).join('')}</div>` : all.length ? '<div class="empty-card">Semua aset ada di jenis yang sedang disembunyikan.</div>' : '<div class="empty-card"><b>Belum ada investasi</b>Catat saham, reksadana, obligasi, emas, deposito, atau kripto. Membeli tidak dihitung pengeluaran: uangnya berpindah dari dompet menjadi aset.</div>'}
+  ${rows.length ? `<div class="list">${rows.map(row).join('')}</div>` : all.length ? '<div class="empty-card">Semua aset ada di jenis yang sedang disembunyikan.</div>' : '<div class="empty-card"><b>Belum ada investasi</b>Catat saham, reksadana, obligasi/SBN, emas, atau deposito. Membeli tidak dihitung pengeluaran: uangnya berpindah dari dompet menjadi aset.</div>'}
   ${hiddenN && rows.length ? `<p class="form-note" style="margin:8px 2px 0">${hiddenN} aset di jenis yang disembunyikan tidak ikut dihitung di kartu ini (tetap masuk kekayaan bersih).</p>` : ''}
   <div class="btn-row" style="margin-top:10px"><button class="btn2 dash" style="margin:0" data-a="assetNew"><i data-lucide="plus"></i>Tambah aset</button>${stale ? `<button class="btn2 dash" style="margin:0" data-a="invPrices" id="invPricesBtn"><i data-lucide="refresh-cw"></i>Perbarui harga saham</button>` : ''}</div>`;
 }
@@ -2730,34 +2734,38 @@ function bmSave() {
 function sInvTypes() {
   const shown = invShown();
   sheetKey = 'invtypes';
-  openSheet('Jenis investasi', `<p class="confirm-text" style="margin-top:0">Pilih jenis yang ditampilkan di Dompet. Yang disembunyikan tidak dihapus dan tetap masuk kekayaan bersih.</p><div class="inv-types inv-types-sheet">${ALL_TYPES.map((k) => `<button class="chip cat ${shown.includes(k) ? 'on' : 'off'}" style="--c:${ASSET_TYPES[k].c}" data-a="invType" data-v="${k}" aria-pressed="${shown.includes(k)}"><i data-lucide="${shown.includes(k) ? 'eye' : 'eye-off'}"></i>${ASSET_TYPES[k].n}</button>`).join('')}</div>`);
+  openSheet('Jenis investasi', `<p class="confirm-text" style="margin-top:0">Pilih jenis yang ditampilkan di Dompet. Yang disembunyikan tidak dihapus dan tetap masuk kekayaan bersih.</p><div class="inv-types inv-types-sheet">${addTypes().map((k) => `<button class="chip cat ${shown.includes(k) ? 'on' : 'off'}" style="--c:${ASSET_TYPES[k].c}" data-a="invType" data-v="${k}" aria-pressed="${shown.includes(k)}"><i data-lucide="${shown.includes(k) ? 'eye' : 'eye-off'}"></i>${ASSET_TYPES[k].n}</button>`).join('')}</div>`);
 }
 function redrawInv() { const el = $('invSec'); if (el) { el.innerHTML = invHTML(); icons(); } const ps = $('planSec'); if (ps) { ps.innerHTML = planHTML(); icons(); } }
 
 let AF = null;
 function afInner() {
   const t = ASSET_TYPES[AF.type];
-  return `${AF.id ? '' : `<span class="lab">Jenis</span><div class="hscroll">${ALL_TYPES.map((k) => `<button class="chip cat ${AF.type === k ? 'on' : ''}" style="--c:${ASSET_TYPES[k].c}" data-a="afType" data-v="${k}"><i data-lucide="${ASSET_TYPES[k].i}"></i>${ASSET_TYPES[k].n}</button>`).join('')}</div>`}
+  const head = AF.id ? '' : `<span class="lab">Jenis</span><div class="hscroll">${addTypes().map((k) => `<button class="chip cat ${AF.type === k ? 'on' : ''}" style="--c:${ASSET_TYPES[k].c}" data-a="afType" data-v="${k}"><i data-lucide="${ASSET_TYPES[k].i}"></i>${ASSET_TYPES[k].n}</button>`).join('')}</div>`;
+  if (ixT(AF.type)) return head + ixfInner();
+  return `${head}
     ${AF.type === 'saham' ? `<span class="lab">Kode saham</span><input class="field" id="afCode" maxlength="6" value="${esc(AF.code)}" placeholder="mis. BBCA" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase">
     <span class="lab">Nama (opsional)</span><input class="field" id="afName" maxlength="32" value="${esc(AF.name !== AF.code ? AF.name : '')}" placeholder="mis. Bank Central Asia" autocomplete="off">`
     : `<span class="lab">Nama</span><input class="field" id="afName" maxlength="32" value="${esc(AF.name)}" placeholder="${t.hint}" autocomplete="off">`}
     <span class="lab">Harga sekarang per ${t.lot ? 'lembar' : t.unit}${AF.type === 'saham' ? ' (kosongkan untuk diambil otomatis)' : ''}</span><input class="field" id="afPrice" inputmode="decimal" value="${AF.price ? String(AF.price).replace('.', ',') : ''}" placeholder="0" autocomplete="off">
-    ${AF.type === 'deposito' || AF.type === 'obligasi' ? '<p class="form-note" style="margin-top:-4px">Untuk deposito dan obligasi, paling mudah: isi harga 1 dan catat pokoknya sebagai jumlah unit (mis. 10.000.000 unit × Rp1).</p>' : ''}
     ${BRK().length ? `<span class="lab">Dibeli lewat</span><div class="hscroll">${BRK().map((w) => `<button class="chip ${AF.broker === w.id ? 'on' : ''}" data-a="afBroker" data-v="${w.id}"><i data-lucide="chart-candlestick"></i>${esc(w.name)}</button>`).join('')}<button class="chip ${!AF.broker ? 'on' : ''}" data-a="afBroker" data-v=""><i data-lucide="wallet"></i>Langsung dari dompet</button></div>` : ''}
     <button class="primary" data-a="afSave"><i data-lucide="check"></i>${AF.id ? 'Simpan' : 'Tambah aset'}</button>
     ${AF.id ? '<button class="danger" data-a="afDelete">Hapus aset ini</button>' : ''}`;
 }
-function afRead() { AF.name = ($('afName')?.value || '').trim(); AF.code = ($('afCode')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); AF.price = num($('afPrice')?.value); }
-function afDraw() { const b = $('afBody'); if (b) { b.innerHTML = afInner(); icons(); } }
+function afRead() { if (ixT(AF.type)) { ixGrab(AF, 'afBody'); return; } AF.name = ($('afName')?.value || '').trim(); AF.code = ($('afCode')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); AF.price = num($('afPrice')?.value); }
+function afDraw() { ixDraw('afBody', afInner()); if (ixT(AF.type)) ixfPrev(); }
 function sAssetForm(id) {
   const a = id ? ASSETS().find((x) => x.id === id) : null;
-  AF = a ? { ...a } : { id: null, type: (invShown()[0] || 'saham'), name: '', code: '', price: 0, broker: (invShown()[0] || 'saham') === 'saham' ? BRK()[0]?.id || '' : '' };
-  openSheet(a ? 'Ubah aset' : 'Aset investasi baru', `<div id="afBody">${afInner()}</div>`);
-  if (!a) later(350, () => ($('afCode') || $('afName'))?.focus());
+  const t0 = addTypes().find((k) => invShown().includes(k)) || 'saham';
+  AF = a ? { ...a, ...ixfState(ixT(a.type) ? a : null) } : { id: null, type: t0, name: '', code: '', price: 0, broker: t0 === 'saham' ? BRK()[0]?.id || '' : '', ...ixfState(null) };
+  openSheet(a ? (ixT(a.type) ? `Ubah ${ASSET_TYPES[a.type].n.split(' ')[0].toLowerCase()}` : 'Ubah aset') : 'Aset investasi baru', `<div id="afBody">${afInner()}</div>`);
+  if (ixT(AF.type)) ixfPrev();
+  if (!a) later(350, () => ($('afCode') || $('afName') || $('ixfCode') || $('ixfName'))?.focus());
 }
 let IF = null; // trade form: { id, mode: 'buy' | 'sell' | 'income', wallet }
 function sAsset(id) {
   const a = ASSETS().find((x) => x.id === id); if (!a) return;
+  if (ixT(a.type)) { sIxAsset(id); return; }
   const t = ASSET_TYPES[a.type], p = position(a, ALLTX()), list = sorted(ALLTX().filter((x) => x.inv === a.id));
   const brk = a.broker && W(a.broker).group === 'Sekuritas' ? W(a.broker) : null;
   if (!IF || IF.id !== id) IF = { id, mode: 'buy', wallet: brk ? brk.id : defaults().bank };
@@ -2815,6 +2823,466 @@ async function refreshPrices(manual) {
     redrawInv(); renderDesk();
     if (manual) toast(n ? `Harga ${n} saham diperbarui` : 'Harga tidak ditemukan. Periksa kode sahamnya.');
   } catch (e) { console.error(e); if (manual) toast('Harga otomatis gagal: ' + cloud.cloudError(e)); redrawInv(); }
+}
+
+/* ================= deposito, SBN, reksadana, emas: clear records =================
+ * Each type gets its own words and fields (pokok, nominal, NAB, gram) instead of "units × price", a compact sheet
+ * with action buttons, maturity questions and automatic interest / coupons. Shares and crypto keep the sheet above. */
+const IXT = ['deposito', 'obligasi', 'reksadana', 'emas'];
+const ixT = (type) => IXT.includes(type);
+const ixD = (d) => { const x = toD(d); return `${x.getDate()} ${BLN[x.getMonth()]} ${x.getFullYear()}`; };
+const ixPct = (r) => String(Math.round((r || 0) * 100) / 100).replace('.', ',') + '%';
+const ixDec = (v, d = 4) => (v ? Number(v).toLocaleString('id-ID', { maximumFractionDigits: d, useGrouping: false }) : '');
+const ixHasW = (id) => !!id && store.data.wallets.some((w) => w.id === id);
+const ixPayW = (a) => (ixHasW(a.payTo) ? a.payTo : defaults().bank);
+const ixLeft = (dl) => (dl > 0 ? `${dl} hari lagi` : dl === 0 ? 'hari ini' : `${-dl} hari lalu`);
+const RD_KIND = { pu: 'Pasar uang', pt: 'Pendapatan tetap', cp: 'Campuran', sh: 'Saham' };
+const ROLL = { cair: 'Cairkan ke rekening', aro: 'Perpanjang, bunga ke rekening', 'aro+': 'Perpanjang, bunga ditambahkan ke pokok' };
+/** Types offered when adding an asset: no crypto unless some is already recorded. */
+const addTypes = () => ALL_TYPES.filter((k) => k !== 'kripto' || ASSETS().some((a) => a.type === 'kripto'));
+const ixv = (st, id, d = '') => esc(String(st.f[id] ?? d));
+/** Keep what was typed in a form before it is drawn again. */
+function ixGrab(st, box) { const b = $(box); if (b) b.querySelectorAll('input').forEach((i) => { if (i.id) st.f[i.id] = i.value; }); }
+function ixDraw(box, html) { const b = $(box); if (!b) return; const sb = document.querySelector('#layer .sheet-body'), sc = sb?.scrollTop || 0; b.innerHTML = html; icons(); if (sb) sb.scrollTop = sc; }
+const ixSeg = (set, k, cur, opts) => `<div class="ix-seg">${opts.map(([v, l]) => `<button class="${String(cur) === String(v) ? 'on' : ''}" data-a="${set}" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+const ixChips = (set, k, cur, ws, extra = '') => `<div class="hscroll">${ws.map((w) => `<button class="chip ${cur === w.id ? 'on' : ''}" data-a="${set}" data-k="${k}" data-v="${w.id}"><i data-lucide="${WALLET_ICON[w.group]}"></i>${w.group === 'Sekuritas' ? `Kas ${esc(w.name)}` : esc(w.name)}</button>`).join('')}${extra}</div>`;
+const ixOpenChip = (set, k, cur) => `<button class="chip ${cur === '' ? 'on' : ''}" data-a="${set}" data-k="${k}" data-v=""><i data-lucide="archive"></i>Sudah dimiliki sebelumnya</button>`;
+const IX_OPEN_NOTE = '<p class="form-note" style="margin-top:-4px">Untuk yang sudah dimiliki sebelum memakai aplikasi: tercatat sebagai aset tanpa mengurangi saldo dompet mana pun.</p>';
+const ixMoney = (st, id, label, ph = 'Rp0') => `<span class="lab">${label}</span><input class="field amt-field" id="${id}" inputmode="numeric" placeholder="${ph}" autocomplete="off" value="${ixv(st, id)}">`;
+const ixNumF = (st, id, label, ph = '0', d = '') => `<span class="lab">${label}</span><input class="field" id="${id}" inputmode="decimal" placeholder="${ph}" autocomplete="off" value="${ixv(st, id, d)}">`;
+const ixDateF = (st, id, label, d = T(), max = true) => `<span class="lab">${label}</span><input class="field" type="date" id="${id}" value="${ixv(st, id, d)}"${max ? ` max="${T()}"` : ''}>`;
+const ixAsset = (id) => ASSETS().find((x) => x.id === id);
+const ixCash = (w, total) => (w && W(w).group === 'Sekuritas' && total > bal(W(w)) + 0.5 ? `Kas ${W(w).name} hanya ${rp(bal(W(w)))}. Isi kas dulu lewat kartu sekuritas.` : '');
+
+/** The small line under an asset in the Dompet list. */
+function ixRowSub(a, p) {
+  if (!p.units) return a.type === 'deposito' ? 'Sudah dicairkan' : a.type === 'obligasi' ? 'Sudah dijual / lunas' : 'Sudah dijual semua';
+  if (needsDetails(a)) return '<span class="ix-warn">Lengkapi data</span>';
+  const dl = daysLeft(a, T());
+  if (a.type === 'deposito') return dl <= 0 ? '<span class="ix-warn">Jatuh tempo · perlu diatur</span>' : `${ixPct(a.rate)} · jatuh tempo ${ixD(a.maturity)}`;
+  if (a.type === 'obligasi') return dl <= 0 ? '<span class="ix-warn">Jatuh tempo · catat pelunasan</span>' : `Kupon ${ixPct(a.rate)} · s.d. ${ixD(a.maturity)}`;
+  if (a.type === 'reksadana') return `${unitsLabel(a, p.units)} · NAB ${priceTxt(a.price)}`;
+  return `${unitsLabel(a, p.units)} · ${priceTxt(a.price)}/gram`;
+}
+/** Deposito / bonds that need attention: matured, maturing within a week, or missing details. */
+function ixDueList(withFill = true) {
+  const out = [], today = T();
+  for (const a of ASSETS()) {
+    if (a.type !== 'deposito' && a.type !== 'obligasi') continue;
+    const p = position(a, ALLTX()); if (!p.units) continue;
+    if (needsDetails(a)) { if (withFill) out.push({ a, p, k: 'fill', dl: 1e6 }); continue; }
+    const dl = daysLeft(a, today);
+    if (dl != null && dl <= 7) out.push({ a, p, k: dl <= 0 ? 'due' : 'soon', dl });
+  }
+  return out.sort((x, y) => x.dl - y.dl);
+}
+function ixDueHTML() {
+  const l = ixDueList(); if (!l.length) return '';
+  return `<div class="ix-dues">${l.map(({ a, p, k, dl }, i) => {
+    const c = k === 'fill' ? '#F0A010' : ASSET_TYPES[a.type].c, dep = a.type === 'deposito';
+    const head = k === 'fill' ? `Lengkapi data ${esc(a.name)}` : `${esc(a.name)} jatuh tempo ${ixLeft(dl)}`;
+    const sub = k === 'fill' ? (dep ? 'Isi bunga, tenor, dan tanggal mulai supaya bunga dan jatuh temponya terhitung.' : 'Isi kupon dan tanggal jatuh tempo supaya kuponnya terhitung.')
+      : k === 'due' ? (dep ? `Pokok ${rp(p.units)} · pilih perpanjang atau cairkan` : `Nominal ${rp(p.units)} kembali ke rekening`) : `${dep ? 'Pokok' : 'Nominal'} ${rp(p.units)} · ${ixD(a.maturity)}`;
+    const btn = k === 'fill' ? `<button class="due-go" data-a="assetEdit" data-id="${a.id}"><i data-lucide="pencil"></i>Lengkapi</button>`
+      : k === 'due' ? `<button class="due-go" data-a="ixMature" data-id="${a.id}"><i data-lucide="calendar-check"></i>Atur</button>` : `<button class="btn2" data-a="asset" data-id="${a.id}">Lihat</button>`;
+    return `<div class="ix-due" style="--c:${c};--i:${i}"><span class="ic"><i data-lucide="${k === 'fill' ? 'clipboard-pen' : 'calendar-clock'}"></i></span><div><b>${head}</b><small>${sub}</small></div>${btn}</div>`;
+  }).join('')}</div>`;
+}
+
+/** A row in the Beranda "Jatuh tempo" list. */
+const ixDueRow = ({ a, p, k, dl }) => { const t = ASSET_TYPES[a.type]; return `<div class="tx due-row"><button class="due-main" data-a="${k === 'due' ? 'ixMature' : 'asset'}" data-id="${a.id}"><span class="ic" style="--c:${t.c}"><i data-lucide="${t.i}"></i></span><span class="tx-main"><b>${esc(a.name)}</b><small>Jatuh tempo ${ixLeft(dl)} · ${money(p.units)}</small></span></button>${k === 'due' ? `<button class="due-go" data-a="ixMature" data-id="${a.id}"><i data-lucide="calendar-check"></i>Atur</button>` : ''}</div>`; };
+
+/* ---------- the asset sheet ---------- */
+function sIxAsset(id) {
+  const a = ixAsset(id); if (!a) return;
+  const t = ASSET_TYPES[a.type], p = position(a, ALLTX()), list = sorted(ALLTX().filter((x) => x.inv === a.id)), today = T();
+  const fixed = a.type === 'deposito' || a.type === 'obligasi', fill = fixed && needsDetails(a), dl = daysLeft(a, today), due = isMatured(a, p.units, today);
+  const np = fixed && p.units && !fill && !due ? nextPay(a, p.units, today) : null, lab = incomeLabel(a), taxP = `pajak ${Math.round(taxOf(a) * 100)}%`;
+  const kv = (k, v, cls = '') => `<div class="kv"><span>${k}</span><b${cls ? ` class="${cls}"` : ''}>${v}</b></div>`;
+  const gain = `<span class="${p.gain >= 0 ? 'up' : 'down'}">${signed(p.gain)}${pctSigned(p.gainPct)}</span>`;
+  const rows = [];
+  if (a.type === 'deposito') {
+    rows.push(kv('Pokok', money(p.units)));
+    if (a.rate) rows.push(kv('Bunga', `${ixPct(a.rate)} per tahun · ${taxP}`));
+    if (a.tenor) rows.push(kv('Tenor', `${a.tenor} bulan · bunga ${a.payout === 'end' ? 'saat jatuh tempo' : 'tiap bulan'}`));
+    if (a.start && a.maturity) rows.push(kv('Periode', `${ixD(a.start)} – ${ixD(a.maturity)}`));
+    if (a.roll && p.units) rows.push(kv('Saat jatuh tempo', ROLL[a.roll]));
+  } else if (a.type === 'obligasi') {
+    if (p.units) rows.push(kv('Nominal', money(p.units)), kv('Harga sekarang', `${ixPct(a.price * 100)}${a.priceAt ? ` · ${ago(a.priceAt)}` : ''}`), kv('Modal', money(p.cost)));
+    if (a.rate) rows.push(kv('Kupon', `${ixPct(a.rate)} per tahun${a.payDay ? ` · tiap tgl ${a.payDay}` : ''} · ${taxP}`));
+    if (a.maturity) rows.push(kv('Jatuh tempo', `${ixD(a.maturity)}${p.units ? ` · ${ixLeft(dl)}` : ''}`));
+  } else {
+    if (a.kind) rows.push(kv('Jenis', a.type === 'reksadana' ? RD_KIND[a.kind] || esc(a.kind) : a.kind === 'digital' ? 'Emas digital' : 'Emas fisik'));
+    if (p.units) rows.push(kv(a.type === 'emas' ? 'Berat' : 'Unit', unitsLabel(a, p.units)));
+    rows.push(kv(a.type === 'emas' ? 'Harga buyback per gram' : 'NAB per unit', `${priceTxt(a.price)}${a.priceAt ? ` · ${ago(a.priceAt)}` : ''}`));
+    if (p.units) rows.push(kv('Modal', money(p.cost)), kv(a.type === 'emas' ? 'Rata-rata harga beli per gram' : 'Rata-rata NAB beli', a.type === 'emas' ? rp(p.avg) : priceTxt(p.avg)));
+  }
+  if (p.units && a.type !== 'deposito' && Math.round(p.gain)) rows.push(kv('Untung/rugi berjalan', `${signed(p.gain)}${pctSigned(p.gainPct)}`, p.gain >= 0 ? 'up' : 'down'));
+  if (p.realized) rows.push(kv('Untung/rugi dari penjualan', signed(p.realized), p.realized >= 0 ? 'up' : 'down'));
+  if (p.income) rows.push(kv(`${lab} diterima`, `+${rp(p.income)}`, 'up'));
+  if (fixed && a.rate && p.units) rows.push(kv(`${lab} masuk ke`, esc(W(ixPayW(a)).name)));
+  rows[0] = rows[0].replace('<div class="kv">', '<div class="kv" style="border-top:0">');
+  const sub = !p.units ? (a.type === 'deposito' ? 'Sudah dicairkan' : 'Tidak ada kepemilikan saat ini')
+    : a.type === 'deposito' ? (a.maturity ? `Jatuh tempo ${ixLeft(dl)}` : 'Deposito') : `${unitsLabel(a, p.units)}${Math.round(p.gain) ? ` · ${gain}` : ''}`;
+  const alert = due ? `<div class="ix-alert"><i data-lucide="calendar-check"></i><div><b>Jatuh tempo ${ixLeft(dl)}</b><small>${a.type === 'deposito' ? 'Pilih: perpanjang atau cairkan ke rekening.' : 'Catat nominal yang kembali ke rekening.'}</small></div><button class="due-go" data-a="ixMature" data-id="${a.id}">Atur</button></div>`
+    : fill && p.units ? `<div class="ix-alert warn"><i data-lucide="clipboard-pen"></i><div><b>Data belum lengkap</b><small>${a.type === 'deposito' ? 'Isi bunga, tenor, dan tanggal mulai' : 'Isi kupon dan jatuh tempo'} supaya ${lab.toLowerCase()} dan jatuh temponya terhitung.</small></div><button class="due-go" data-a="assetEdit" data-id="${a.id}">Lengkapi</button></div>` : '';
+  const nx = np ? `<div class="ix-next"><i data-lucide="calendar-clock"></i><div><small>${lab} berikutnya${a.type === 'deposito' && a.payout === 'end' ? ' (saat jatuh tempo)' : ''}</small><b>≈ ${rp(np.net)} <em>bersih</em></b><small>${ixD(np.due)} · ${a.type === 'deposito' && a.payout === 'end' ? 'dicatat saat jatuh tempo' : a.auto ? 'dicatat otomatis' : `catat lewat tombol Catat ${lab.toLowerCase()}`}</small></div></div>` : '';
+  const act = (k, i, l, s) => `<button class="ix-act" data-a="ixAct" data-id="${a.id}" data-v="${k}"><i data-lucide="${i}"></i><b>${l}</b><small>${s}</small></button>`;
+  const acts = [], fixNote = a.auto && !(a.type === 'deposito' && a.payout === 'end') ? 'kalau angkanya beda' : 'saat masuk rekening';
+  if (a.type === 'deposito') { if (p.units) { if (!due) acts.push(act('sell', 'banknote', 'Cairkan', 'pokok kembali ke rekening')); acts.push(act('inc', 'coins', 'Catat bunga', fixNote)); } }
+  else if (a.type === 'obligasi') { acts.push(act('buy', 'plus', p.units ? 'Beli lagi' : 'Beli', 'tambah nominal')); if (p.units) acts.push(act('sell', 'banknote', 'Jual / cairkan', 'sebelum jatuh tempo'), act('inc', 'coins', 'Catat kupon', fixNote), act('price', 'refresh-cw', 'Perbarui harga', 'harga pasar dalam %')); }
+  else {
+    acts.push(act('buy', 'plus', 'Beli', a.type === 'emas' ? 'dalam gram atau Rp' : 'dalam Rupiah'));
+    if (p.units) acts.push(act('sell', 'banknote', 'Jual', a.type === 'emas' ? 'pakai harga buyback' : 'sebagian atau semua'));
+    acts.push(act('price', 'refresh-cw', a.type === 'emas' ? 'Perbarui harga' : 'Perbarui NAB', a.type === 'emas' ? 'harga buyback per gram' : 'atau total nilai'));
+    if (a.type === 'reksadana' && p.units) acts.push(act('inc', 'coins', 'Pembagian hasil', 'kalau ada'));
+  }
+  sheetKey = 'asset:' + id;
+  openSheet(a.name, `<div class="det-top"><span class="ic" style="--c:${t.c}"><i data-lucide="${t.i}"></i></span><div class="a">${money(p.value)}</div><p>${sub}</p></div>
+    ${alert}${nx}
+    <div class="card" style="padding:4px 14px">${rows.join('')}</div>
+    ${acts.length ? `<div class="ix-acts">${acts.map((h, i) => h.replace('class="ix-act"', `class="ix-act" style="--i:${i}"`)).join('')}</div>` : ''}
+    ${list.length ? `<div class="sec-h"><h3>Riwayat</h3><small>${list.length} transaksi · ketuk untuk mengubah</small></div>${grouped(list)}` : ''}
+    <button class="btn2 wide" data-a="assetEdit" data-id="${a.id}" style="margin-top:12px"><i data-lucide="pencil"></i>${fixed ? 'Ubah data' : 'Ubah aset'}</button>`);
+}
+
+/* ---------- buy / sell / interest / price ---------- */
+let IXA = null;
+function sIxAct(id, kind) {
+  const a = ixAsset(id); if (!a) return;
+  const p = position(a, ALLTX());
+  IXA = { id, kind, f: {}, all: false, wallet: kind === 'buy' ? defaults().bank : ixPayW(a), mode: a.type === 'emas' ? (kind === 'buy' && a.kind === 'digital' ? 'rp' : 'gram') : 'rp' };
+  if (kind === 'inc' && (a.type === 'deposito' || a.type === 'obligasi')) { const m = matchPay(a, p.units, T()); if (m) IXA.f.ixaAmt = fmtN(m.net); }
+  const lab = incomeLabel(a).toLowerCase();
+  const title = { buy: 'Beli', sell: a.type === 'deposito' ? 'Cairkan' : a.type === 'obligasi' ? 'Jual / cairkan' : 'Jual', inc: `Catat ${lab}`, price: a.type === 'reksadana' ? 'Perbarui NAB' : 'Perbarui harga' }[kind];
+  sheetKey = 'ixa:' + id; openSheet(`${title} · ${a.name}`, `<div id="ixaBody">${ixaInner()}</div>`);
+  ixaSum(); later(350, () => $('ixaBody')?.querySelector('input:not([type=date])')?.focus());
+}
+function ixaInner() {
+  const a = ixAsset(IXA.id); if (!a) return '';
+  const p = position(a, ALLTX()), k = IXA.kind, ty = a.type, f = IXA, buy = k === 'buy';
+  const ws = [...WL(), ...(ty === 'obligasi' ? BRK() : [])];
+  const wal = (label) => `<span class="lab">${label}</span>${ixChips('ixaSet', 'wallet', f.wallet, ws, buy ? ixOpenChip('ixaSet', 'wallet', f.wallet) : '')}${buy && f.wallet === '' ? IX_OPEN_NOTE : ''}`;
+  const date = ixDateF(f, 'ixaDate', 'Tanggal');
+  let h = '', btn = buy ? 'Catat pembelian' : 'Catat penjualan';
+  if (k === 'price') {
+    if (ty === 'obligasi') h = ixNumF(f, 'ixaPct', 'Harga pasar sekarang (% dari nominal)', '100', ixDec(a.price * 100)) + '<p class="form-note">Lihat di aplikasi tempat Anda membeli (mis. 101,25). SBR dan ST tidak diperjualbelikan, jadi biarkan 100.</p>';
+    else if (ty === 'reksadana') h = ixSeg('ixaSet', 'mode', f.mode, [['rp', 'Total nilai Rp'], ['unit', 'NAB per unit']]) + (f.mode === 'rp' ? ixMoney(f, 'ixaAmt', `Total nilai sekarang (${unitsLabel(a, p.units)})`) + '<p class="form-note">Salin angka nilai investasi dari aplikasi reksadana Anda. NAB per unit dihitung otomatis.</p>' : ixNumF(f, 'ixaPrice', 'NAB per unit', '0', ixDec(a.price)));
+    else h = ixNumF(f, 'ixaPrice', 'Harga buyback per gram', '0', ixDec(a.price)) + '<p class="form-note">Harga yang Anda terima kalau menjual hari ini (buyback), bukan harga beli. Lihat di situs Antam, Pegadaian, atau aplikasi emas Anda.</p>';
+    btn = 'Simpan harga';
+  } else if (k === 'inc') {
+    h = ixMoney(f, 'ixaAmt', `Jumlah ${incomeLabel(a).toLowerCase()} diterima (bersih)`) + `${f.f.ixaAmt && (ty === 'deposito' || ty === 'obligasi') ? '<p class="form-note" style="margin-top:-4px">Terisi dari perkiraan setelah pajak. Samakan dengan angka di rekening.</p>' : ''}<span class="lab">Masuk ke</span>${ixChips('ixaSet', 'wallet', f.wallet, ws)}` + date;
+    btn = `Catat ${incomeLabel(a).toLowerCase()}`;
+  } else if (ty === 'deposito') {
+    const early = a.maturity && a.maturity > T();
+    h = `<p class="confirm-text" style="margin-top:0">Pokok <b>${rp(p.units)}</b> dicairkan.${early ? ` Jatuh tempo masih ${ixLeft(daysLeft(a, T()))} (${ixD(a.maturity)}): bunga periode berjalan biasanya hangus dan bank bisa mengenakan denda.` : ''}</p>` + ixMoney(f, 'ixaFee', 'Denda / biaya pencairan (opsional)') + `<span class="lab">Masuk ke</span>${ixChips('ixaSet', 'wallet', f.wallet, ws)}` + date;
+    btn = 'Catat pencairan';
+  } else if (ty === 'obligasi') {
+    h = ixMoney(f, 'ixaAmt', buy ? 'Nominal dibeli' : `Nominal dijual · dimiliki ${rp(p.units)}`) + (buy ? '' : `<button class="chip sm ix-all" data-a="ixaAll">Semua ${rp(p.units)}</button>`)
+      + ixNumF(f, 'ixaPct', `Harga ${buy ? 'beli' : 'jual'} (% dari nominal)`, '100', buy ? '100' : ixDec(a.price * 100)) + ixMoney(f, 'ixaFee', buy ? 'Biaya beli (opsional)' : 'Biaya + pajak jual (opsional)') + wal(buy ? 'Dibayar dari' : 'Masuk ke') + date;
+  } else if (ty === 'reksadana') {
+    h = (buy ? ixMoney(f, 'ixaAmt', 'Nominal dibeli') : ixSeg('ixaSet', 'mode', f.mode, [['rp', 'Nominal Rp'], ['unit', 'Jumlah unit']]) + (f.mode === 'rp' ? ixMoney(f, 'ixaAmt', 'Nominal dijual (yang diterima)') : ixNumF(f, 'ixaUnits', `Unit dijual · dimiliki ${unitsLabel(a, p.units)}`)) + `<button class="chip sm ix-all" data-a="ixaAll">Jual semua</button>`)
+      + ixNumF(f, 'ixaPrice', `NAB per unit saat ${buy ? 'beli' : 'jual'}`, '0', ixDec(a.price)) + (buy ? ixNumF(f, 'ixaUnits', 'Unit didapat (opsional)', 'dihitung otomatis') : '') + wal(buy ? 'Dibayar dari' : 'Masuk ke') + date;
+  } else {
+    const rpMode = buy && f.mode === 'rp';
+    h = (buy ? `<span class="lab">Cara isi</span>${ixSeg('ixaSet', 'mode', f.mode, [['gram', 'Gram'], ['rp', 'Nominal Rp']])}` : '')
+      + (rpMode ? ixMoney(f, 'ixaAmt', 'Nominal dibeli') : ixNumF(f, 'ixaUnits', buy ? 'Berat (gram)' : `Berat dijual (gram) · dimiliki ${unitsLabel(a, p.units)}`)) + (buy ? '' : `<button class="chip sm ix-all" data-a="ixaAll">Jual semua</button>`)
+      + ixNumF(f, 'ixaPrice', buy ? 'Harga beli per gram' : 'Harga buyback per gram', '0', ixDec(a.price)) + (rpMode ? '' : ixMoney(f, 'ixaFee', buy ? 'Biaya (ongkos cetak/admin, opsional)' : 'Biaya / potongan (opsional)')) + wal(buy ? 'Dibayar dari' : 'Masuk ke') + date;
+  }
+  return h + '<p class="form-note ix-prev" id="ixaSum"></p>' + `<button class="primary" data-a="ixaSave"><i data-lucide="check"></i>${btn}</button>`;
+}
+/** Reads the action form: { err } or { tx | price, msg }. */
+function ixaBuild() {
+  const a = ixAsset(IXA.id); if (!a) return { err: 'Aset tidak ditemukan' };
+  const p = position(a, ALLTX()), k = IXA.kind, ty = a.type, w = IXA.wallet, buy = k === 'buy';
+  const amt = Number(digitsOnly($('ixaAmt')?.value || '')) || 0, fee = Number(digitsOnly($('ixaFee')?.value || '')) || 0;
+  const units = IXA.all ? p.units : num($('ixaUnits')?.value), price = num($('ixaPrice')?.value), pc = num($('ixaPct')?.value);
+  let date = $('ixaDate')?.value || T(); if (date > T()) date = T();
+  const tot = (tx) => `${buy ? 'Total dibayar' : 'Total diterima'}: <b>${rp(tx.amount)}</b>`;
+  if (k === 'price') {
+    if (ty === 'obligasi') return pc ? { price: pc / 100, msg: p.units ? `Nilai sekarang <b>${rp((p.units * pc) / 100)}</b>` : '' } : { err: 'Isi harganya dalam persen' };
+    if (ty === 'reksadana' && IXA.mode === 'rp') { if (!amt) return { err: 'Isi total nilainya' }; if (!p.units) return { err: 'Belum ada unit yang dimiliki' }; return { price: amt / p.units, msg: `NAB per unit ≈ <b>${priceTxt(amt / p.units)}</b>` }; }
+    return price ? { price, msg: p.units ? `Nilai sekarang <b>${rp(p.units * price)}</b>` : '' } : { err: 'Isi harganya dulu' };
+  }
+  if (k === 'inc') return amt ? { tx: incomeTx(a, amt, w, date), msg: '' } : { err: 'Isi jumlahnya dulu' };
+  if (ty === 'deposito') return { tx: sellTx(a, p.units, 1, fee, w, date), msg: `Diterima di ${esc(W(w).name)}: <b>${rp(Math.max(0, p.units - fee))}</b>` };
+  let tx;
+  if (ty === 'obligasi') {
+    const nom = IXA.all ? p.units : amt; if (!nom) return { err: 'Isi nominalnya' };
+    if (!buy && nom > p.units + 0.5) return { err: `Maksimal ${rp(p.units)}` };
+    tx = buy ? buyTx(a, nom, (pc || 100) / 100, fee, w, date) : sellTx(a, Math.min(nom, p.units), (pc || 100) / 100, fee, w, date);
+  } else if (ty === 'reksadana') {
+    if (!price) return { err: 'Isi NAB per unitnya' };
+    if (buy) { if (!amt) return { err: 'Isi nominalnya' }; tx = buyByAmount(a, amt, price, 0, w, date, units); return { tx, msg: `${units ? '' : '≈ '}<b>${unitsLabel(a, tx.units)}</b> didapat` }; }
+    if (IXA.mode === 'rp' && !IXA.all) { if (!amt) return { err: 'Isi nominalnya' }; tx = sellByAmount(a, amt, price, 0, w, date); if (tx.units > p.units + 1e-6) return { err: `Maksimal ${rp(p.units * price)} (${unitsLabel(a, p.units)})` }; return { tx, msg: `≈ <b>${unitsLabel(a, tx.units)}</b> dijual` }; }
+    if (!units) return { err: 'Isi jumlah unitnya' }; if (units > p.units + 1e-6) return { err: `Maksimal ${unitsLabel(a, p.units)}` };
+    tx = sellTx(a, Math.min(units, p.units), price, 0, w, date);
+  } else {
+    if (!price) return { err: 'Isi harga per gramnya' };
+    if (buy && IXA.mode === 'rp') { if (!amt) return { err: 'Isi nominalnya' }; tx = buyByAmount(a, amt, price, 0, w, date); return { tx, msg: `≈ <b>${unitsLabel(a, tx.units)}</b> didapat`, cash: ixCash(w, tx.amount) }; }
+    if (!units) return { err: 'Isi beratnya (gram)' };
+    if (!buy && units > p.units + 1e-6) return { err: `Maksimal ${unitsLabel(a, p.units)}` };
+    tx = buy ? buyTx(a, units, price, fee, w, date) : sellTx(a, Math.min(units, p.units), price, fee, w, date);
+  }
+  return { tx, msg: tot(tx), cash: buy ? ixCash(w, tx.amount) : '' };
+}
+function ixaSum() { const el = $('ixaSum'); if (!el || !IXA) return; const r = ixaBuild(); el.innerHTML = r.err ? '' : (r.msg || '') + (r.cash ? `<span class="brk-short"><i data-lucide="triangle-alert"></i>${esc(r.cash)}</span>` : ''); icons(); }
+function ixaSave() {
+  const r = ixaBuild(); if (r.err) { toast(r.err); return; } if (r.cash) { toast(r.cash); return; }
+  let a = ixAsset(IXA.id); const k = IXA.kind;
+  if (k === 'price') { store.saveAsset({ ...a, price: r.price, priceAt: new Date().toISOString() }); refresh(); sIxAsset(a.id); toast('Harga diperbarui'); return; }
+  let tx = r.tx;
+  if (k === 'inc' && (a.type === 'deposito' || a.type === 'obligasi')) { const m = matchPay(a, position(a, ALLTX()).units, tx.date); if (m) { tx = { ...tx, due: m.due }; store.saveAsset({ ...a, paidTo: m.due }); } }
+  markFresh([store.addTx(tx)]);
+  // a trade today sets the current price (NAB, bond price, gold buyback when selling)
+  a = ixAsset(a.id);
+  if ((k === 'buy' || k === 'sell') && a.type !== 'deposito' && !(a.type === 'emas' && k === 'buy' && a.price) && (tx.date === T() || !a.price)) store.saveAsset({ ...a, price: tx.unitPrice, priceAt: new Date().toISOString() });
+  refresh(); sIxAsset(a.id);
+  toast(k === 'inc' ? `${rp(tx.amount)} dicatat sebagai pemasukan` : a.type === 'deposito' ? `${rp(tx.amount)} dicairkan ke ${W(tx.to).name}` : k === 'buy' ? `Beli ${unitsLabel(a, tx.units)} dicatat` : `Jual ${unitsLabel(a, tx.units)} dicatat`);
+}
+
+/* ---------- maturity: extend or pay out ---------- */
+let IXM = null;
+function sIxMature(id) {
+  const a = ixAsset(id); if (!a) return;
+  const p = position(a, ALLTX()), fin = a.type === 'deposito' && a.payout === 'end' ? schedule(a, p.units).find((x) => x.last) : null;
+  IXM = { id, f: { ixmAmt: fin ? fmtN(fin.net) : '', ixmRate: ixDec(a.rate) }, roll: a.type === 'deposito' ? a.roll || 'cair' : 'cair', wallet: ixPayW(a), tenor: a.tenor || 1 };
+  if (a.payout !== 'end' && IXM.roll === 'aro+') IXM.roll = 'aro';
+  sheetKey = 'ixm:' + id; openSheet('Jatuh tempo', `<div id="ixmBody">${ixmInner()}</div>`);
+}
+function ixmInner() {
+  const a = ixAsset(IXM.id); if (!a) return '';
+  const p = position(a, ALLTX()), t = ASSET_TYPES[a.type], f = IXM, end = a.payout === 'end';
+  const top = `<div class="det-top"><span class="ic" style="--c:${t.c}"><i data-lucide="calendar-check"></i></span><div class="a">${money(p.units)}</div><p>${esc(a.name)} · jatuh tempo ${ixD(a.maturity)}</p></div>`;
+  if (a.type === 'obligasi') return top + `<p class="confirm-text">Nominal <b>${rp(p.units)}</b> dikembalikan penerbit ke rekening Anda pada tanggal jatuh tempo. Kupon terakhir ${a.auto ? 'dicatat otomatis' : 'dicatat lewat Catat kupon'}.</p><span class="lab">Masuk ke</span>${ixChips('ixmSet', 'wallet', f.wallet, [...WL(), ...BRK()])}<button class="primary" data-a="ixmSave"><i data-lucide="check"></i>Catat pelunasan</button>`;
+  const opt = (v, i, l, s) => `<button class="ix-opt ${f.roll === v ? 'on' : ''}" data-a="ixmSet" data-k="roll" data-v="${v}"><i data-lucide="${i}"></i><span><b>${l}</b><small>${s}</small></span></button>`;
+  const opts = [opt('aro', 'repeat', 'Perpanjang', end ? 'Pokok tetap di deposito, bunganya masuk ke rekening' : 'Pokok tetap di deposito untuk periode baru')];
+  if (end) opts.push(opt('aro+', 'trending-up', 'Perpanjang + bunga', 'Bunganya ditambahkan ke pokok'));
+  opts.push(opt('cair', 'banknote', 'Cairkan', `Pokok${end ? ' dan bunga' : ''} masuk ke rekening`));
+  const roll = f.roll !== 'cair', newMat = addMonthsISO(a.maturity, f.tenor);
+  return top + `<span class="lab">Apa yang terjadi dengan deposito ini?</span><div class="ix-opts">${opts.join('')}</div>`
+    + (end ? ixMoney(f, 'ixmAmt', 'Bunga periode ini (bersih)') + `<p class="form-note" style="margin-top:-4px">Perkiraan setelah pajak ${Math.round(taxOf(a) * 100)}%. Samakan dengan angka di bank.</p>` : '')
+    + (roll ? ixNumF(f, 'ixmRate', 'Bunga periode baru (% per tahun)', '0', ixDec(a.rate)) + `<span class="lab">Tenor periode baru</span><div class="hscroll">${TENORS.map((n) => `<button class="chip ${f.tenor === n ? 'on' : ''}" data-a="ixmSet" data-k="tenor" data-v="${n}">${n} bulan</button>`).join('')}</div><p class="form-note">Jatuh tempo berikutnya ${longDate(newMat)}.</p>` : '')
+    + (!roll || (end && f.roll === 'aro') ? `<span class="lab">${roll ? 'Bunga masuk ke' : 'Masuk ke'}</span>${ixChips('ixmSet', 'wallet', f.wallet, WL())}` : '')
+    + `<button class="primary" data-a="ixmSave"><i data-lucide="check"></i>${roll ? 'Perpanjang' : 'Catat pencairan'}</button>`;
+}
+function ixmSave() {
+  const a = ixAsset(IXM.id); if (!a) return; ixGrab(IXM, 'ixmBody');
+  const d = a.maturity, made = [], cur = () => ixAsset(a.id);
+  if (a.type === 'obligasi') {
+    made.push(store.addTx({ ...sellTx(a, position(a, ALLTX()).units, 1, 0, IXM.wallet, d), note: `Pelunasan ${a.name}` }));
+    store.saveAsset({ ...cur(), price: 1 }); markFresh(made); closeSheet(); refresh(); toast(`${rp(made[0].amount)} kembali ke ${W(IXM.wallet).name}`); return;
+  }
+  const int = a.payout === 'end' ? Number(digitsOnly(IXM.f.ixmAmt || '')) || 0 : 0;
+  if (int > 0) made.push(store.addTx({ ...incomeTx(a, int, IXM.roll === 'aro+' ? invWallet(a.id) : IXM.wallet, d), due: d }));
+  if (IXM.roll === 'cair') {
+    made.push(store.addTx(sellTx(cur(), position(cur(), ALLTX()).units, 1, 0, IXM.wallet, d)));
+    store.saveAsset({ ...cur(), paidTo: d });
+    markFresh(made); closeSheet(); refresh(); toast(`Deposito dicairkan ke ${W(IXM.wallet).name}`); return;
+  }
+  const next = rollOver(cur(), num(IXM.f.ixmRate) || a.rate, IXM.tenor);
+  store.saveAsset(next); if (made.length) markFresh(made);
+  closeSheet(); refresh(); toast(`Diperpanjang sampai ${ixD(next.maturity)}`);
+}
+
+/* ---------- add / edit the asset itself ---------- */
+function ixfInner() {
+  const f = AF, ty = AF.type, edit = !!AF.id;
+  const txt = (id, label, ph, extra = '') => `<span class="lab">${label}</span><input class="field" id="${id}" value="${ixv(f, id)}" placeholder="${ph}" autocomplete="off" ${extra}>`;
+  const from = (label) => `<span class="lab">${label}</span>${ixChips('afSet', 'wallet', f.wallet, [...WL(), ...(ty === 'obligasi' ? BRK() : [])], ixOpenChip('afSet', 'wallet', f.wallet))}${f.wallet === '' ? IX_OPEN_NOTE : ''}`;
+  const payTo = (label) => `<span class="lab">${label}</span>${ixChips('afSet', 'payTo', f.payTo || f.wallet || defaults().bank, [...WL(), ...(ty === 'obligasi' ? BRK() : [])])}`;
+  const sw = (l, s) => `<button class="kv kv-btn ix-sw" data-a="afSet" data-k="auto" data-v="${f.auto ? '' : '1'}"><span><i data-lucide="sparkles"></i><span>${l}<small>${s}</small></span></span><span class="sw ${f.auto ? 'on' : ''}" role="switch" aria-checked="${!!f.auto}"><i></i></span></button>`;
+  let h = '';
+  if (ty === 'deposito') {
+    h += txt('ixfName', 'Nama', 'mis. Deposito BSB', 'maxlength="32"');
+    if (!edit) h += ixMoney(f, 'ixfAmt', 'Pokok') + from('Dari rekening');
+    h += ixNumF(f, 'ixfRate', 'Bunga per tahun (%)', 'mis. 5,25')
+      + `<span class="lab">Tenor</span><div class="hscroll">${TENORS.map((n) => `<button class="chip ${f.tenor === n ? 'on' : ''}" data-a="afSet" data-k="tenor" data-v="${n}">${n} bulan</button>`).join('')}</div>`
+      + ixDateF(f, 'ixfStart', edit ? 'Mulai periode sekarang' : 'Tanggal mulai', edit ? '' : T()) + '<p class="form-note" id="ixfMat"></p>'
+      + `<span class="lab">Bunga dibayar</span>${ixSeg('afSet', 'payout', f.payout, [['monthly', 'Tiap bulan'], ['end', 'Saat jatuh tempo']])}`
+      + payTo('Bunga masuk ke')
+      + `<span class="lab">Saat jatuh tempo, biasanya</span>${ixSeg('afSet', 'roll', f.roll, [['cair', 'Cairkan'], ['aro', 'Perpanjang'], ...(f.payout === 'end' ? [['aro+', 'Perpanjang + bunga']] : [])])}<p class="form-note">Saat jatuh tempo aplikasi tetap bertanya dulu. Ini hanya pilihan awalnya.</p>`
+      + `<span class="lab">Pajak bunga</span>${ixSeg('afSet', 'tax', f.tax ?? 0.2, [[0.2, '20%'], [0, '0% (bebas pajak)']])}<p class="form-note">Bunga deposito dipotong pajak 20%, kecuali total simpanan Anda di bank itu tidak lebih dari Rp7,5 juta.</p>`
+      + sw('Catat bunga otomatis', 'Tercatat sendiri di tanggalnya dengan perkiraan bersih, bisa diubah');
+  } else if (ty === 'obligasi') {
+    h += txt('ixfCode', 'Seri', 'mis. ORI025, SBR013', 'maxlength="12" autocapitalize="characters" style="text-transform:uppercase"');
+    if (!edit) h += ixMoney(f, 'ixfAmt', 'Nominal') + ixNumF(f, 'ixfPct', 'Harga beli (% dari nominal)', '100', '100') + ixMoney(f, 'ixfFee', 'Biaya beli (opsional)') + from('Dibayar dari');
+    h += ixDateF(f, 'ixfStart', 'Tanggal beli (setelmen)', edit ? '' : T())
+      + ixNumF(f, 'ixfRate', 'Kupon per tahun (%)', 'mis. 6,25')
+      + `<span class="lab">Kupon dibayar tiap tanggal</span><input class="field" id="ixfPayDay" inputmode="numeric" maxlength="2" value="${ixv(f, 'ixfPayDay')}" placeholder="mis. 15" autocomplete="off"><p class="form-note" style="margin-top:-4px">ORI tanggal 15; SBR, ST, dan SR tanggal 10. Terisi sendiri dari serinya.</p>`
+      + ixDateF(f, 'ixfMat', 'Tanggal jatuh tempo', '', false)
+      + payTo('Kupon masuk ke')
+      + `<span class="lab">Pajak kupon</span>${ixSeg('afSet', 'tax', f.tax ?? 0.1, [[0.1, '10%'], [0, '0%']])}`
+      + sw('Catat kupon otomatis', 'Tercatat sendiri tiap bulan dengan perkiraan bersih, bisa diubah');
+  } else if (ty === 'reksadana') {
+    h += txt('ixfName', 'Nama produk', 'mis. Sucorinvest Money Market Fund', 'maxlength="40"')
+      + `<span class="lab">Jenis (opsional)</span><div class="hscroll">${Object.entries(RD_KIND).map(([k, l]) => `<button class="chip ${f.kind === k ? 'on' : ''}" data-a="afSet" data-k="kind" data-v="${f.kind === k ? '' : k}">${l}</button>`).join('')}</div>`;
+    if (!edit) h += ixMoney(f, 'ixfAmt', 'Nominal dibeli') + ixNumF(f, 'ixfPrice', 'NAB per unit saat beli', 'mis. 1.523,45') + ixNumF(f, 'ixfUnits', 'Unit didapat (opsional)', 'dihitung otomatis') + from('Dibayar dari') + ixDateF(f, 'ixfDate', 'Tanggal beli');
+  } else {
+    h += txt('ixfName', 'Nama', 'mis. Emas Antam, Tabungan Emas Pegadaian', 'maxlength="32"') + `<span class="lab">Jenis</span>${ixSeg('afSet', 'kind', f.kind || 'fisik', [['fisik', 'Emas fisik'], ['digital', 'Emas digital']])}`;
+    if (!edit) h += `<span class="lab">Cara isi pembelian</span>${ixSeg('afSet', 'mode', f.mode, [['gram', 'Gram'], ['rp', 'Nominal Rp']])}`
+      + (f.mode === 'rp' ? ixMoney(f, 'ixfAmt', 'Nominal dibeli') : ixNumF(f, 'ixfUnits', 'Berat (gram)', 'mis. 5')) + ixNumF(f, 'ixfPrice', 'Harga beli per gram', 'mis. 1.950.000')
+      + (f.mode === 'rp' ? '' : ixMoney(f, 'ixfFee', 'Biaya (ongkos cetak/admin, opsional)')) + from('Dibayar dari') + ixDateF(f, 'ixfDate', 'Tanggal beli');
+    h += ixNumF(f, 'ixfBuyback', `Harga buyback sekarang per gram${edit ? '' : ' (opsional)'}`, edit ? '0' : 'sama dengan harga beli');
+  }
+  return h + '<p class="form-note ix-prev" id="ixfPrev"></p>' + `<button class="primary" data-a="ixfSave"><i data-lucide="check"></i>${edit ? 'Simpan' : `Tambah ${ASSET_TYPES[ty].n.split(' ')[0].toLowerCase()}`}</button>` + (edit ? '<button class="danger" data-a="afDelete">Hapus aset ini</button>' : '');
+}
+/** Reads the add / edit form: { err } or { asset, tx, msg }. */
+function ixfBuild() {
+  ixGrab(AF, 'afBody');
+  const f = AF.f, ty = AF.type, old = AF.id ? ixAsset(AF.id) : null, now = new Date().toISOString();
+  const amt = Number(digitsOnly(f.ixfAmt || '')) || 0, fee = Number(digitsOnly(f.ixfFee || '')) || 0;
+  const rate = num(f.ixfRate), pct = num(f.ixfPct) || 100, price = num(f.ixfPrice), units = num(f.ixfUnits), bb = num(f.ixfBuyback);
+  const start = f.ixfStart || '', name = (f.ixfName || '').trim().replace(/\s+/g, ' '), code = (f.ixfCode || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  let date = (ty === 'deposito' || ty === 'obligasi' ? start : f.ixfDate) || T(); if (date > T()) date = T();
+  const base = old ? { ...old } : { id: store.newRuleId(), type: ty, code: '', price: 1, priceAt: '', createdAt: Date.now(), broker: '', v: 2 };
+  const w = AF.wallet, payTo = ixHasW(AF.payTo) ? AF.payTo : ixHasW(w) ? w : defaults().bank;
+  let a, tx = null, msg = '';
+  if (ty === 'deposito') {
+    a = { ...base, name: name || 'Deposito', rate, tenor: AF.tenor, start, maturity: start && AF.tenor ? addMonthsISO(start, AF.tenor) : '', payout: AF.payout, roll: AF.payout !== 'end' && AF.roll === 'aro+' ? 'aro' : AF.roll, payTo, tax: AF.tax ?? 0.2, auto: !!AF.auto, price: 1 };
+    const pokok = old ? position(old, ALLTX()).units : amt, s = schedule(a, pokok);
+    if (s.length) { const tot = s.reduce((x, y) => x + y.net, 0); msg = a.payout === 'end' ? `Bunga bersih saat jatuh tempo ≈ <b>${rp(tot)}</b>` : `Bunga bersih ≈ <b>${rp(s[Math.min(1, s.length - 1)].net)}</b>/bulan · ≈ ${rp(tot)} sampai jatuh tempo`; }
+    if (!old && !amt) return { err: 'Isi pokoknya', msg };
+    if (!rate) return { err: 'Isi bunga per tahun', msg }; if (!AF.tenor) return { err: 'Pilih tenornya', msg }; if (!start) return { err: 'Isi tanggal mulainya', msg };
+    if (!old) tx = buyTx(a, amt, 1, 0, w, date);
+  } else if (ty === 'obligasi') {
+    const payDay = Math.min(31, Number(digitsOnly(f.ixfPayDay || '')) || sbnPayDay(code) || (start ? Number(start.slice(8, 10)) : 0));
+    a = { ...base, name: code || 'Obligasi', code, rate, start, maturity: f.ixfMat || '', payDay, payTo, tax: AF.tax ?? 0.1, auto: !!AF.auto, price: old ? old.price || 1 : pct / 100, priceAt: old ? old.priceAt : now };
+    const nom = old ? position(old, ALLTX()).units : amt, s = schedule(a, nom);
+    if (s.length) msg = `Kupon bersih ≈ <b>${rp(s.find((x) => !x.last && x.gross >= s[s.length - 1].gross)?.net || s[0].net)}</b>/bulan`;
+    if (!old && amt) msg += `${msg ? ' · ' : ''}total dibayar ${rp(Math.round((amt * pct) / 100 + fee))}`;
+    if (!code) return { err: 'Isi serinya, mis. ORI025', msg }; if (!old && !amt) return { err: 'Isi nominalnya', msg };
+    if (!rate) return { err: 'Isi kupon per tahun', msg }; if (!a.maturity) return { err: 'Isi tanggal jatuh tempo', msg };
+    if (start && a.maturity <= start) return { err: 'Jatuh tempo harus setelah tanggal beli', msg };
+    if (!old) tx = buyTx(a, amt, pct / 100, fee, w, date);
+  } else if (ty === 'reksadana') {
+    a = { ...base, name, kind: AF.kind || '', price: old ? old.price : price, priceAt: old ? old.priceAt : now };
+    if (!old && amt && price) { tx = buyByAmount(a, amt, price, 0, w, date, units); msg = `${units ? '' : '≈ '}<b>${unitsLabel(a, tx.units)}</b> didapat`; }
+    if (!name) return { err: 'Isi nama produknya', msg };
+    if (!old && !amt) return { err: 'Isi nominal yang dibeli', msg }; if (!old && !price) return { err: 'Isi NAB per unit saat beli', msg };
+  } else {
+    a = { ...base, name, kind: AF.kind || 'fisik', price: bb || (old ? old.price : price), priceAt: bb || !old ? now : old.priceAt };
+    if (!old && price) {
+      if (AF.mode === 'rp' && amt) { tx = buyByAmount(a, amt, price, 0, w, date); msg = `≈ <b>${unitsLabel(a, tx.units)}</b> didapat`; }
+      else if (AF.mode !== 'rp' && units) { tx = buyTx(a, units, price, fee, w, date); msg = `Total dibayar <b>${rp(tx.amount)}</b>`; }
+    }
+    if (!name) return { err: 'Isi namanya dulu', msg };
+    if (!old && !price) return { err: 'Isi harga beli per gram', msg }; if (!old && !tx) return { err: AF.mode === 'rp' ? 'Isi nominal yang dibeli' : 'Isi beratnya (gram)', msg };
+  }
+  if (tx) { const c = ixCash(w, tx.amount); if (c) return { err: c, msg }; }
+  return { asset: a, tx, msg };
+}
+function ixfPrev() {
+  const r = ixfBuild(), el = $('ixfPrev'); if (el) el.innerHTML = r.msg || '';
+  const m = $('ixfMat'); if (m && AF.type === 'deposito') { const s = AF.f.ixfStart; m.innerHTML = s && AF.tenor ? `Jatuh tempo <b>${longDate(addMonthsISO(s, AF.tenor))}</b>` : ''; }
+}
+function ixfSave() {
+  const r = ixfBuild(); if (r.err) { toast(r.err); return; }
+  const old = AF.id ? ixAsset(AF.id) : null, y = addDays(T(), -1);
+  let a = r.asset;
+  // automatic interest starts from today: what was paid before is already in the account balance
+  if (a.auto && (!old || !old.auto) && (a.type === 'deposito' || a.type === 'obligasi')) a = { ...a, paidTo: a.paidTo && a.paidTo > y ? a.paidTo : y };
+  store.saveAsset(a);
+  if (r.tx) markFresh([store.addTx(r.tx)]);
+  if (!old && !invShown().includes(a.type)) store.setSetting('investTypes', [...invShown(), a.type]);
+  refresh(); IF = null; sIxAsset(a.id); toast(old ? 'Data disimpan' : `${a.name} ditambahkan`);
+}
+/** Form state for an asset of the new kinds (see sAssetForm). */
+function ixfState(a) {
+  if (!a) return { f: {}, wallet: defaults().bank, payTo: '', tenor: 6, payout: 'monthly', roll: 'aro', tax: undefined, auto: true, kind: '', mode: 'gram' };
+  const firstBuy = ALLTX().filter((t) => t.inv === a.id && t.to === invWallet(a.id)).map((t) => t.date).sort()[0] || '';
+  return { f: { ixfName: a.name, ixfCode: a.code, ixfRate: ixDec(a.rate), ixfStart: a.start || firstBuy, ixfMat: a.maturity || '', ixfPayDay: a.payDay ? String(a.payDay) : '', ixfBuyback: a.type === 'emas' ? ixDec(a.price) : '' },
+    wallet: defaults().bank, payTo: a.payTo || '', tenor: a.tenor || 0, payout: a.payout || 'monthly', roll: a.roll || 'cair', tax: a.tax, auto: a.auto ?? true, kind: a.kind || '', mode: 'gram' };
+}
+
+/* ---------- edit an investment transaction ---------- */
+let IXE = null;
+const ixeNom = (a) => a.type === 'deposito' || a.type === 'obligasi';
+function sIxEdit(id) {
+  const t = ALLTX().find((x) => x.id === id), a = t && ixAsset(t.inv); if (!t) return; if (!a) { toast('Asetnya sudah dihapus'); return; }
+  const kind = t.type === 'in' ? 'inc' : t.to === invWallet(a.id) ? 'buy' : 'sell', lot = ASSET_TYPES[a.type].lot || 1;
+  const fee = kind === 'buy' ? t.amount - (t.units || 0) * (t.unitPrice || 0) : kind === 'sell' ? (t.units || 0) * (t.unitPrice || 0) - t.amount : 0;
+  IXE = { id, kind, fee, wallet: kind === 'buy' ? (t.wallet === INV_OPEN ? '' : t.wallet) : kind === 'sell' ? t.to : t.wallet === invWallet(a.id) ? 'cap' : t.wallet,
+    f: { ixeAmt: fmtN(t.amount), ixeDate: t.date, ixeNom: kind !== 'inc' && ixeNom(a) ? fmtN(t.units) : '', ixeUnits: kind !== 'inc' && !ixeNom(a) ? ixDec((t.units || 0) / lot, Math.max(4, ASSET_TYPES[a.type].decimals)) : '',
+      ixePrice: kind === 'inc' ? '' : a.type === 'obligasi' ? ixDec((t.unitPrice || 0) * 100) : ixDec(t.unitPrice, 8) } };
+  sheetKey = 'ixe:' + id; openSheet('Ubah transaksi', `<div id="ixeBody">${ixeInner()}</div>`); ixeSum();
+}
+function ixeInner() {
+  const t = ALLTX().find((x) => x.id === IXE.id), a = t && ixAsset(t.inv); if (!a) return '';
+  const ty = ASSET_TYPES[a.type], k = IXE.kind, f = IXE, brk = a.broker && W(a.broker).group === 'Sekuritas' ? [W(a.broker)] : [];
+  const ws = [...brk, ...WL(), ...BRK().filter((w) => !brk.some((b) => b.id === w.id) && a.type === 'obligasi')];
+  let h = `<p class="confirm-text" style="margin-top:0">${esc(t.note)}</p>`;
+  if (k === 'inc') h += ixMoney(f, 'ixeAmt', 'Jumlah diterima (bersih)') + `<span class="lab">Masuk ke</span>${ixChips('ixeSet', 'wallet', f.wallet, ws, a.type === 'deposito' ? `<button class="chip ${f.wallet === 'cap' ? 'on' : ''}" data-a="ixeSet" data-k="wallet" data-v="cap"><i data-lucide="trending-up"></i>Ditambahkan ke pokok</button>` : '')}`;
+  else {
+    const ul = a.type === 'deposito' ? 'Pokok' : a.type === 'obligasi' ? 'Nominal' : ty.lot ? `Jumlah lot (1 lot = ${ty.lot} lembar)` : `Jumlah ${ty.unit}`;
+    const pl = a.type === 'obligasi' ? 'Harga (% dari nominal)' : a.type === 'reksadana' ? 'NAB per unit' : ty.lot ? 'Harga per lembar' : `Harga per ${ty.unit}`;
+    h += (ixeNom(a) ? ixMoney(f, 'ixeNom', ul) : ixNumF(f, 'ixeUnits', ul)) + (a.type === 'deposito' ? '' : ixNumF(f, 'ixePrice', pl))
+      + ixMoney(f, 'ixeAmt', k === 'buy' ? 'Total dibayar (termasuk biaya)' : 'Total diterima (setelah biaya)') + '<p class="form-note ix-prev" id="ixeSum" style="margin-top:-4px"></p>'
+      + `<span class="lab">${k === 'buy' ? 'Dibayar dari' : 'Masuk ke'}</span>${ixChips('ixeSet', 'wallet', f.wallet, ws, k === 'buy' ? ixOpenChip('ixeSet', 'wallet', f.wallet) : '')}`;
+  }
+  return h + ixDateF(f, 'ixeDate', 'Tanggal') + '<button class="primary" data-a="ixeSave"><i data-lucide="check"></i>Simpan perubahan</button>';
+}
+function ixeRead() {
+  const t = ALLTX().find((x) => x.id === IXE.id), a = t && ixAsset(t.inv); if (!a) return null;
+  const lot = ASSET_TYPES[a.type].lot || 1, units = ixeNom(a) ? Number(digitsOnly($('ixeNom')?.value || '')) || 0 : num($('ixeUnits')?.value) * lot;
+  const price = a.type === 'deposito' ? 1 : a.type === 'obligasi' ? num($('ixePrice')?.value) / 100 : num($('ixePrice')?.value);
+  return { t, a, units, price, amount: Number(digitsOnly($('ixeAmt')?.value || '')) || 0 };
+}
+/** Units or price changed: the total follows, keeping the same fee. */
+function ixeLive() {
+  const r = ixeRead(); if (!r || IXE.kind === 'inc' || !r.units || !r.price) return ixeSum();
+  const v = Math.max(0, Math.round(r.units * r.price + (IXE.kind === 'buy' ? IXE.fee : -IXE.fee))), el = $('ixeAmt'); if (el) el.value = fmtN(v);
+  ixeSum();
+}
+function ixeSum() {
+  const el = $('ixeSum'), r = ixeRead(); if (!el || !r || IXE.kind === 'inc') return;
+  const fee = Math.round(IXE.kind === 'buy' ? r.amount - r.units * r.price : r.units * r.price - r.amount);
+  el.innerHTML = r.units && r.price ? (Math.abs(fee) >= 1 ? `${fee > 0 ? `Biaya ${rp(fee)}` : `Selisih ${rp(fee)}`} · ` : '') + `${unitsLabel(r.a, r.units)} × ${r.a.type === 'obligasi' ? ixPct(r.price * 100) : priceTxt(r.price)}` : '';
+}
+function ixeSave() {
+  const r = ixeRead(); if (!r) return; const { t, a } = r;
+  let date = $('ixeDate')?.value || t.date; if (date > T()) date = T();
+  let patch;
+  if (IXE.kind === 'inc') {
+    if (!r.amount) { toast('Isi jumlahnya dulu'); return; }
+    const cap = IXE.wallet === 'cap';
+    patch = { amount: r.amount, date, est: false, wallet: cap ? invWallet(a.id) : IXE.wallet, units: cap ? r.amount / (a.price || 1) : undefined };
+  } else {
+    if (!r.units) { toast('Isi jumlahnya dulu'); return; } if (!r.price) { toast('Isi harganya dulu'); return; } if (!r.amount) { toast('Isi totalnya dulu'); return; }
+    patch = { units: r.units, unitPrice: r.price, amount: r.amount, date, est: false, ...(IXE.kind === 'buy' ? { wallet: IXE.wallet || INV_OPEN } : { to: IXE.wallet }) };
+  }
+  if (IXE.kind === 'buy' && IXE.wallet && W(IXE.wallet).group === 'Sekuritas') { const k = W(IXE.wallet), avail = bal(k) + (t.wallet === k.id ? t.amount : 0); if (r.amount > avail + 0.5) { toast(`Kas ${k.name} hanya ${rp(avail)} untuk pembelian ini`); return; } }
+  if (oversold(a, ALLTX().map((x) => (x.id === t.id ? { ...x, ...patch } : x)))) { toast('Setelah diubah, ada penjualan yang melebihi jumlah yang dimiliki saat itu'); return; }
+  store.updateTx(t.id, patch); closeSheet(); refresh(); IF = null; later(320, () => sAsset(a.id)); toast('Transaksi diubah');
+}
+
+/* ---------- keeping records up to date ---------- */
+/** Old deposito / bond records into the rupiah format (once per asset). */
+function ixMigrate() {
+  let n = 0;
+  for (const a of ASSETS().slice()) {
+    const m = migrateAsset(a, ALLTX()); if (!m) continue;
+    for (const t of m.txs) store.updateTx(t.id, { units: t.units, unitPrice: t.unitPrice, sub: t.sub });
+    store.saveAsset(m.asset); n += m.txs.length + (a.type === 'deposito' || a.type === 'obligasi' ? 1 : 0);
+  }
+  return n;
+}
+/** Record interest and coupons that fell due. Ids are fixed per date, so two devices never record one twice. */
+function ixRun() {
+  const made = [];
+  for (const a of ASSETS().slice()) {
+    if (!a.auto || needsDetails(a)) continue;
+    const p = position(a, ALLTX()); if (!p.units) continue;
+    const pays = duePays(a, p.units, T()); if (!pays.length) continue;
+    const to = ixPayW(a);
+    for (const x of pays) {
+      const tx = { ...incomeTx(a, x.net, to, x.due), id: `ix-${a.id}-${x.due}`, due: x.due, est: true, createdAt: Date.now(), updatedAt: Date.now() };
+      if (x.net > 0 && store.addTxWithId(tx)) made.push(tx);
+    }
+    store.saveAsset({ ...ixAsset(a.id), paidTo: pays[pays.length - 1].due });
+  }
+  if (made.length) { markFresh(made); toast(made.length === 1 ? `${made[0].note} ${rp(made[0].amount)} dicatat otomatis` : `${made.length} bunga/kupon dicatat otomatis`); }
+  return made.length;
 }
 
 /* ================= Excel export ================= */
@@ -3017,6 +3485,10 @@ function bindEvents() {
     }
     if (id === 'ifUnits' || id === 'ifPrice' || id === 'ifFee') { if (id === 'ifFee') { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; } ifSum(); }
     if (id === 'ifAmt') { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; }
+    if (['ixaAmt', 'ixaFee', 'ixfAmt', 'ixfFee', 'ixmAmt', 'ixeAmt', 'ixeNom'].includes(id)) { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; }
+    if (id.startsWith('ixa') && IXA) { if (id === 'ixaAmt' || id === 'ixaUnits') IXA.all = false; ixaSum(); }
+    if (id.startsWith('ixf') && AF) { if (id === 'ixfPayDay') AF.f.payDayTyped = true; if (id === 'ixfCode') { const pd = $('ixfPayDay'), dd = sbnPayDay(e.target.value); if (pd && dd && !AF.f.payDayTyped) pd.value = String(dd); } ixfPrev(); }
+    if (IXE && (id === 'ixeNom' || id === 'ixeUnits' || id === 'ixePrice')) ixeLive(); else if (IXE && id === 'ixeAmt') ixeSum();
     if (id.startsWith('bf-')) { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; BF[id.slice(3)] = Number(v) || 0; $('bfTotal').innerHTML = bfTotal(); }
     if (id === 'rfAmt' || id === 'dueAmt') { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; if (id === 'rfAmt') RF.r.amount = Number(v) || 0; }
     if (id === 'stDate' && e.target.value) S.struk.form.date = e.target.value > T() ? T() : e.target.value;
@@ -3545,7 +4017,19 @@ function onClick(e) {
     case 'asset': IF = null; sAsset(d.id); break;
     case 'assetNew': sAssetForm(null); break;
     case 'assetEdit': sAssetForm(d.id); break;
-    case 'afType': afRead(); AF.type = d.v; afDraw(); break;
+    case 'afType': { const was = ixT(AF.type); afRead(); if (was && !ixT(d.v)) AF.name = AF.f.ixfName || AF.f.ixfCode || AF.name; if (!was && ixT(d.v)) AF.f.ixfName = AF.f.ixfName || AF.name; AF.type = d.v; AF.tax = undefined; afDraw(); break; }
+    case 'afSet': { afRead(); let v = d.v; if (d.k === 'tenor' || d.k === 'tax') v = Number(v); if (d.k === 'auto') v = !!v; AF[d.k] = v; if (d.k === 'kind' && AF.type === 'emas' && !AF.id) AF.mode = v === 'digital' ? 'rp' : 'gram'; if (d.k === 'payout' && v !== 'end' && AF.roll === 'aro+') AF.roll = 'aro'; afDraw(); break; }
+    case 'ixfSave': ixfSave(); break;
+    case 'ixAct': sIxAct(d.id, d.v); break;
+    case 'ixaSet': { ixGrab(IXA, 'ixaBody'); IXA[d.k] = d.v; if (d.k === 'mode') IXA.all = false; ixDraw('ixaBody', ixaInner()); ixaSum(); break; }
+    case 'ixaAll': { ixGrab(IXA, 'ixaBody'); const ia = ixAsset(IXA.id), ip = position(ia, ALLTX()); IXA.all = true; if (ia.type === 'obligasi') IXA.f.ixaAmt = fmtN(ip.units); else { if (ia.type === 'reksadana') IXA.mode = 'unit'; IXA.f.ixaUnits = ixDec(ip.units); } ixDraw('ixaBody', ixaInner()); ixaSum(); break; }
+    case 'ixaSave': ixaSave(); break;
+    case 'ixMature': sIxMature(d.id); break;
+    case 'ixmSet': { ixGrab(IXM, 'ixmBody'); IXM[d.k] = d.k === 'tenor' ? Number(d.v) : d.v; ixDraw('ixmBody', ixmInner()); break; }
+    case 'ixmSave': ixmSave(); break;
+    case 'ixEdit': sIxEdit(d.id); break;
+    case 'ixeSet': { ixGrab(IXE, 'ixeBody'); IXE[d.k] = d.v; ixDraw('ixeBody', ixeInner()); ixeSum(); break; }
+    case 'ixeSave': ixeSave(); break;
     case 'afSave': {
       afRead();
       if (AF.type === 'saham' && !AF.code) { toast('Isi kode sahamnya'); $('afCode')?.focus(); break; }

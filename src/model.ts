@@ -26,6 +26,9 @@ export interface Tx {
   inv?: string;
   units?: number;
   unitPrice?: number;
+  /** Interest / coupon: the scheduled payment date it stands for; est = recorded automatically from the estimate. */
+  due?: string;
+  est?: boolean;
   /** Products read from a receipt photo (name, line price, quantity). */
   items?: { name: string; amount: number; qty?: number }[];
   /** This expense is the admin fee of that transfer (shown together with it, edited and deleted with it). */
