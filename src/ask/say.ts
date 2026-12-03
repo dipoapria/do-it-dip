@@ -2,18 +2,21 @@
 // transactions behind it, how it was counted, other readings, and follow-up questions. Pure: no storage or UI.
 import type { Tx } from '../model.ts';
 import { CATS } from '../model.ts';
-import { pick, rs, rx, titleish } from './text.ts';
+import { norm, pick, rs, rx, titleish } from './text.ts';
 import { addD, addM, ago, daysFrom, fmtDay, fmtRange, sayDay, type Span } from './when.ts';
 import { variants, type Lex, type Unit } from './lexicon.ts';
 import type { Query, Read } from './parse.ts';
 import { byCat, periodOf, select, total, within, type Hit, type Period } from './run.ts';
+import { priceAnswer } from './price.ts';
 
 export interface Row { id: string; rcpt?: string; date: string; title: string; sub: string; amt: number; type: Tx['type']; book: string; cat?: string }
 export interface Answer {
   kind: 'ok' | 'empty' | 'none' | 'chat' | 'unknown' | 'soon';
   /** The answer in one or two casual sentences. **x** marks a number to stress. */
   text: string;
-  big?: string; bigSub?: string; tone?: 'out' | 'in' | 'flat';
+  big?: string; bigSub?: string; tone?: 'out' | 'in' | 'flat' | 'up' | 'down';
+  /** Price per unit over time (a line with dots); k marks the two purchases compared. */
+  chart?: { unit: string; pts: { d: string; v: number; id: string; k?: 'base' | 'cur' }[] };
   rows?: Row[]; more?: number;
   /** How it was counted. */
   how?: string[];
@@ -120,6 +123,12 @@ export function say(r: Read, env: SayEnv): Answer {
   if (q.intent === 'unknown' || (r.conf < 0.3 && !q.units.length)) return unknown(r, env);
   const all = select(q, env.lex);
   if (q.units.length && !all.length) return none(q, r, env);
+  if (q.intent === 'price') {
+    // a price is about one product: "harga sate" with no sate in the notes is not the price of the whole subcategory
+    const guess = q.units.some((u) => u.k === 'sub' && u.any.length > 0 && !u.any.some((w) => env.lex.df.get(w) || norm(u.sub) === w));
+    if (guess) { const said = q.units.map((u) => (u.k !== 'cat' && u.any.length ? u.any[0] : u.label)).join(' '); return none({ ...q, units: [{ k: 'w', any: [said], label: said }] }, r, env); }
+    return priceAnswer(r, all, { Hey, em, subj: subj || 'barang', howBase: [lookedIn(q), scope(q, env), notes || ''].filter(Boolean), today: env.today });
+  }
 
   const ask = (units: string) => reask(q, units);
   const alts = narrow(q, r, all, env.lex, ask);
@@ -275,7 +284,7 @@ function unknown(r: Read, env: SayEnv): Answer {
   };
 }
 const SOON: Record<string, string> = {
-  compare: 'membandingkan harga atau periode (naik/turun, vs)', why: 'menjawab “kenapa” dan kasih saran hemat', rank: 'bikin peringkat (paling besar, paling sering)',
+  compare: 'membandingkan pengeluaran antarperiode (misal bulan ini vs bulan lalu)', compare2: 'membandingkan harga antartoko atau antarpenjual', why: 'menjawab “kenapa” dan kasih saran hemat', rank: 'bikin peringkat (paling besar, paling sering)',
   money: 'saldo, anggaran, target, utang, dan investasi', whatif: 'hitung andai-andai', pattern: 'baca pola dan tren (hari apa, jam berapa)',
 };
 function soon(q: Query, env: SayEnv): Answer {

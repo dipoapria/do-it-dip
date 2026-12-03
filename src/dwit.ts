@@ -92,15 +92,49 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
+  const chart = a.chart ? chartHTML(a.chart, a.tone) : '';
   if (big && !compact) out.push(big);
+  if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
   if (a.alts?.length) out.push(`<div class="dw-chips"><span class="dw-cl">Maksudmu yang lain?</span>${a.alts.map((c) => chip(c, true)).join('')}</div>`);
   if (big && compact) det.push(big);
+  if (chart && compact) det.push(chart);
   if (a.rows?.length) det.push(`<div class="dw-rows">${a.rows.map(rowHTML).join('')}${a.more ? `<div class="dw-more">+${a.more} transaksi lainnya</div>` : ''}</div>`);
   if (a.how?.length) det.push(`<details class="dw-how"><summary><i data-lucide="list-checks"></i>Cara hitung</summary><ul>${a.how.map((h) => `<li>${rich(h)}</li>`).join('')}</ul></details>`);
   if (det.length) out.push(compact ? `<button class="dw-det" data-dw="det" aria-expanded="false"><i data-lucide="chevron-down"></i>Rincian</button><div class="dw-detail">${det.join('')}</div>` : det.join(''));
   if (a.next?.length) out.push(`<div class="dw-chips dw-nx">${a.next.map((c) => chip(c)).join('')}</div>`);
   return `<div class="dw-bot dw-k-${a.kind}${fresh ? ' dw-new' : ''}"><span class="dw-av">${FACE}</span><div class="dw-card">${out.join('')}</div></div>`;
+}
+
+/* ---------------- price chart: a line with dots, first and last labelled, tap a dot for its date and price ---------------- */
+const dShort = (d) => `${Number(d.slice(8))} ${BLN[Number(d.slice(5, 7)) - 1]}${d.slice(0, 4) !== todayStr().slice(0, 4) ? ' ' + d.slice(2, 4) : ''}`;
+const perLbl = (v, unit) => `${rs(v)}${unit ? '/' + unit : ''}`;
+function chartHTML(c, tone) {
+  const pts = c.pts || [], n = pts.length;
+  if (n < 2) return '';
+  const W = 300, H = 124, L = 16, R = 16, T = 28, B = 24;
+  const ts = pts.map((p) => Date.parse(p.d + 'T00:00:00Z')), t0 = ts[0], t1 = ts[n - 1];
+  // half by date, half evenly: true to time, but purchases close together stay apart
+  const xs = pts.map((p, i) => L + (W - L - R) * (0.5 * (i / (n - 1)) + 0.5 * (t1 > t0 ? (ts[i] - t0) / (t1 - t0) : i / (n - 1))));
+  const vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs);
+  const ys = vs.map((v) => (hi === lo ? (T + H - B) / 2 : H - B - ((v - lo) / (hi - lo)) * (H - B - T)));
+  const f = (x) => x.toFixed(1);
+  const line = xs.map((x, i) => `${i ? 'L' : 'M'}${f(x)} ${f(ys[i])}`).join(' ');
+  const area = `${line} L${f(xs[n - 1])} ${H - B} L${f(xs[0])} ${H - B} Z`;
+  const dots = pts.map((p, i) => `<g class="dw-ch-pt${p.k ? ' dw-ch-' + p.k : ''}" data-dw="pt" data-i="${i}"><circle class="dw-ch-hit" cx="${f(xs[i])}" cy="${f(ys[i])}" r="13"/><circle class="dw-ch-dot" cx="${f(xs[i])}" cy="${f(ys[i])}" r="${p.k ? 5 : 3.6}"/></g>`).join('');
+  const lbl = (i, anchor) => `<text class="dw-ch-v m" x="${f(xs[i])}" y="${f(ys[i] - 10)}" text-anchor="${anchor}">${esc(rs(vs[i]))}</text>`;
+  const dates = `<text class="dw-ch-d" x="${f(xs[0])}" y="${H - 6}" text-anchor="start">${dShort(pts[0].d)}</text><text class="dw-ch-d" x="${f(xs[n - 1])}" y="${H - 6}" text-anchor="end">${dShort(pts[n - 1].d)}</text>`;
+  return `<div class="dw-chart dw-tone-${tone || 'flat'}" data-pts="${esc(JSON.stringify(pts.map((p) => [p.d, p.v])))}" data-unit="${esc(c.unit || '')}">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik harga${c.unit ? ' per ' + esc(c.unit) : ''}, ${n} pembelian"><path class="dw-ch-area" d="${area}"/><path class="dw-ch-line" pathLength="1" d="${line}"/>${dots}${lbl(0, 'start')}${n > 1 ? lbl(n - 1, 'end') : ''}${dates}</svg>
+    <div class="dw-ch-cap">Ketuk titik untuk lihat harganya</div></div>`;
+}
+function chartTap(g) {
+  const box = g.closest('.dw-chart'); if (!box) return;
+  let pts = []; try { pts = JSON.parse(box.dataset.pts || '[]'); } catch { /* old data */ }
+  const p = pts[Number(g.dataset.i)]; if (!p) return;
+  box.querySelectorAll('.dw-ch-sel').forEach((x) => x.classList.remove('dw-ch-sel'));
+  g.classList.add('dw-ch-sel');
+  box.querySelector('.dw-ch-cap').innerHTML = `${esc(dayLbl(Date.parse(p[0] + 'T12:00:00')))} · <b class="m">${esc(perLbl(p[1], box.dataset.unit))}</b>`;
 }
 const TYPING = `<div class="dw-bot dw-typing" aria-label="Dwit sedang mengetik"><span class="dw-av">${FACE}</span><div class="dw-card"><i></i><i></i><i></i></div></div>`;
 function dayDiv(ts) { const l = dayLbl(ts); if (l === D.lastDay) return ''; D.lastDay = l; return `<div class="dw-day">${l}</div>`; }
@@ -284,6 +318,7 @@ export function initDwit(a: Api) {
         api.toast('Riwayat obrolan Dwit dihapus', () => { D.hist = bak; saveHist(); render(); scrollEnd(); });
         break;
       }
+      case 'pt': chartTap(b); break;
       case 'det': { const open = b.classList.toggle('dw-on'); b.setAttribute('aria-expanded', String(open)); b.nextElementSibling?.classList.toggle('dw-show', open); break; }
       case 'row': {
         const book = d.book || 'pribadi';

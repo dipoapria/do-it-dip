@@ -206,8 +206,11 @@ export function pick<T>(seed: string, list: T[]): T {
   let h = 0; for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0;
   return list[Math.abs(h) % list.length];
 }
-/** "budi" → "Budi", "bakso pak budi" → "Bakso pak Budi" (names after an honorific get a capital). */
+/** Honorifics that are more often an ordinary word in notes ("es teh", "kelas a"): never capitalised. */
+const TITLE_SKIP = new Set(['teh', 'a', 'uni', 'uda']);
+/** "budi" → "Budi", "bakso pak budi" → "Bakso Pak Budi" (an honorific and the name after it get a capital). */
 export function titleish(s: string): string {
   const ws = s.split(' ');
-  return ws.map((w, i) => (i === 0 || HONORIFICS.has(ws[i - 1]) ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ');
+  const hon = (w?: string) => !!w && HONORIFICS.has(w) && !TITLE_SKIP.has(w);
+  return ws.map((w, i) => (i === 0 || hon(ws[i - 1]) || (hon(w) && !!ws[i + 1]) ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ');
 }

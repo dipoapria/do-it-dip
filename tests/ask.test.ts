@@ -161,7 +161,7 @@ test('lists, prices, filters, time of day, weekdays', () => {
   assert.equal(A('cari transaksi lebih dari 1 juta').answer.rows?.length, 3);
   const bw = A('berapa harga bawang bulan kemarin').answer;
   assert.equal(bw.rows?.length, 2);
-  assert.match(bw.text, /bawang putih.*8rb.*bawang merah 1\/4 kg.*10rb/);
+  assert.match(bw.text, /bawang putih 8rb \(20 Nov, jumlah tidak dicatat\).*bawang merah 40rb\/kg \(12 Nov, dicatat 1\/4 kg 10rb\)/);
   assert.match(A('tadi pagi beli apa').answer.text, /kopi janji jiwa/);
   assert.match(A('kemarin malam makan apa').answer.text, /mie ayam/);
   assert.doesNotMatch(A('kemarin malam makan apa').answer.text, /nasi padang/);
@@ -195,7 +195,9 @@ test('talk: nickname, hello, thanks, help, and questions for later stages', () =
   assert.equal(A('halo').read.q.intent, 'hello');
   assert.equal(A('makasih ya').read.q.intent, 'thanks');
   assert.equal(A('kamu bisa apa').read.q.intent, 'help');
-  assert.equal(A('harga bakso pak budi naik berapa dibanding 3 bulan lalu').answer.kind, 'soon');
+  assert.equal(A('harga bakso pak budi naik berapa dibanding 3 bulan lalu').read.q.price, 'compare');
+  assert.equal(A('bulan ini lebih boros dari bulan lalu?').answer.kind, 'soon');
+  assert.equal(A('telur lebih murah di indomaret atau alfamart').answer.kind, 'soon');
   assert.equal(A('kenapa bulan ini boros').answer.kind, 'soon');
 });
 

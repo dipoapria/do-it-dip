@@ -5,7 +5,7 @@ import { readTime, type Span, type TimeCtx } from './when.ts';
 import { resolve, type Lex, type Unit } from './lexicon.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -28,6 +28,8 @@ export interface Query {
   nick?: string;
   /** What 'soon' stands for (a kind of question coming in a later stage). */
   soon?: string;
+  /** Price questions: the price now (or in a period), up or down, cheapest / dearest, the average, what went up. */
+  price?: 'now' | 'compare' | 'cheap' | 'dear' | 'avg' | 'risers';
 }
 export interface Read {
   q: Query;
@@ -98,18 +100,27 @@ export function readQuestion(text: string, env: Env): Read {
   const s = t;
   const has = (re: RegExp) => re.test(s) || re.test(' ' + n + ' ');
   const ride = /\b(naik|turun) (gojek|grab|ojol|ojek|taksi|taxi|kereta|krl|mrt|lrt|bus|busway|transjakarta|pesawat|kapal|angkot|motor|mobil|maxim|gocar|goride|grabcar|grabbike|bentor|becak|travel|damri)\b/.test(s);
-  if (/\b(kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|lebih mahal|lebih murah|lebih boros|lebih hemat)\b/.test(s) || (!ride && /\b(naik|turun)\b/.test(s) && /\b(harga|berapa|persen|naiknya|turunnya)\b|%/.test(s))) { q.intent = 'soon'; q.soon = 'compare'; }
+  const priceW = /\bharga(nya)?\b/.test(s);
+  const upDown = !ride && /\b(naik|turun|naiknya|turunnya|kenaikan|penurunan)\b/.test(s);
+  const cmpW = /\b(selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|lebih mahal|lebih murah|lebih boros|lebih hemat)\b/.test(s);
+  const spendW = /\b(boros|hemat|pengeluaran|pemasukan|pendapatan|penghasilan|habis|spend|keluar|gaji|gajian|saldo|tabungan)\b/.test(s);
+  // "bulan ini lebih boros dari bulan lalu?": spending against spending (2b); "telur di indomaret atau alfamart?" (2c)
+  if ((upDown || cmpW) && spendW && !priceW) { q.intent = 'soon'; q.soon = 'compare'; }
+  else if ((upDown || cmpW) && !q.spans.length && /\b(atau|vs|versus)\b/.test(s)) { q.intent = 'soon'; q.soon = 'compare2'; }
+  else if (upDown || cmpW) { q.intent = 'price'; q.price = 'compare'; }
   else if (/\b(kenapa|mengapa|kok bisa|penyebab|sebabnya|gimana biar|bagaimana biar|bagaimana supaya|cara hemat|tips|saran|hemat)\b/.test(s)) { q.intent = 'soon'; q.soon = 'why'; }
+  else if (/\b(paling murah|paling mahal|termurah|termahal)\b/.test(s)) { q.intent = 'price'; q.price = /murah/.test(s) ? 'cheap' : 'dear'; }
   else if (/\b(paling (besar|banyak|boros|sering|mahal|murah|kecil|jarang)|terbesar|terbanyak|termahal|termurah|tersering|top \d|top|ranking|peringkat|urutan)\b/.test(s)) { q.intent = 'soon'; q.soon = 'rank'; }
   else if (/\b(saldo|sisa uang|uang saya (ada|tinggal)|anggaran|budget|target|tabungan|utang|hutang|piutang|pinjaman|cicilan saya|investasi|saham|reksadana|deposito|emas|portofolio|porto)\b/.test(s) && !/\b(beli|bayar)\b/.test(s)) { q.intent = 'soon'; q.soon = 'money'; }
   else if (/\b(kalau|kalo|andai|seandainya|misal|misalnya|jika)\b.*\b(berhenti|stop|kurangi|hemat|tidak beli|nggak beli|ga beli)\b/.test(s)) { q.intent = 'soon'; q.soon = 'whatif'; }
   else if (/\b(hari apa|jam berapa|pola|kebiasaan|tren|trend|grafik|perkembangan)\b/.test(s)) { q.intent = 'soon'; q.soon = 'pattern'; }
   else if (/\b(berapa kali|berapa sering|seberapa sering|seberapa banyak kali|frekuensi|jumlah transaksi|berapa transaksi|banyaknya transaksi|sering tidak|sering nggak)\b/.test(s)) q.intent = 'count';
+  else if (/\brata-rata\b/.test(s) && priceW) { q.intent = 'price'; q.price = 'avg'; }
   else if (/\b(rata-rata|biasanya (habis|keluar|berapa|segini))\b/.test(s)) q.intent = 'avg';
+  else if (priceW) { q.intent = 'price'; q.price = 'now'; }
   else if (/\b(kapan saja|tanggal berapa saja|hari apa saja|kapan aja)\b/.test(s)) q.intent = 'dates';
   else if (/\b(pertama kali|pertama|paling awal|awal mula|sejak kapan|mulai kapan)\b/.test(s)) q.intent = 'first';
   else if (/\b(terakhir|terbaru|paling baru|paling akhir)\b/.test(s) || /\bkapan\b/.test(s)) q.intent = 'last';
-  else if (/\bharga(nya)?\b/.test(s)) q.intent = 'list';
   else if (/\b(beli|bayar|makan|minum|belanja|jajan|pesan|order) apa\b|\bapa (saja|aja) yang\b|\bngapain (saja|aja)\b/.test(s)) q.intent = 'list';
   else if (/\b(berapa|total|jumlah|habis|keluar|pengeluaran|pemasukan|pendapatan|penghasilan|spend|ngeluarin|nyampe|sampai berapa)\b/.test(s)) q.intent = 'sum';
   else if (/\b(cari|tampilkan|tunjukkan|lihat|daftar|list|rincian|riwayat|history|histori|apa saja|mana saja|transaksi|catatan)\b/.test(s)) q.intent = 'list';
@@ -132,6 +143,7 @@ export function readQuestion(text: string, env: Env): Read {
   }
 
   // ---- subject: what is left after question words, fillers, flows, periods and filters
+  if (q.intent === 'price' || q.soon === 'compare' || q.soon === 'compare2') t = t.replace(/\b(naik|turun|naiknya|turunnya|kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|mahal|murah|termahal|termurah|persen|berubah|perubahan|harga|harganya|lebih|jadi|berubahnya)\b/g, ' ');
   const words = t.replace(/\b(sehari|seminggu|sebulan|harian|mingguan|bulanan|per|kali|biasanya|paling|apa|saja|kapan)\b/g, ' ')
     .split(' ').filter((w) => w && !STOP.has(w) && !OUT_W.test(w) && !IN_W.test(w) && !/^[\d.,]+$/.test(w) && !/^(dan|atau|vs)$/.test(w));
   const verbs = words.filter((w) => VERBS.has(w));
@@ -150,6 +162,15 @@ export function readQuestion(text: string, env: Env): Read {
   if (q.verb && q.units.length === 1 && u0.k === 'w' && u0.any.length === 1) {
     const ph = q.verb + ' ' + u0.any[0], dfp = env.lex.df.get(ph) || 0, dfw = env.lex.df.get(u0.any[0]) || 0;
     if (dfp >= 1 && dfp >= 0.8 * dfw) { q.units = [{ k: 'w', any: [ph], label: ph }]; q.verb = undefined; }
+  }
+  // prices without a product: what went up ("harga apa saja yang naik?"); the rest waits for later stages
+  if (q.intent === 'price') {
+    q.verb = undefined;
+    if (!q.units.length) {
+      if (q.price === 'compare') q.price = 'risers';
+      else if (q.price === 'cheap' || q.price === 'dear') { q.intent = 'soon'; q.soon = 'rank'; q.price = undefined; }
+      else { q.intent = 'list'; q.price = undefined; }
+    }
   }
   // "kapan terakhir gajian": gajian names income; money words do not flip it
   if (q.units.some((u) => u.k === 'cat' && (u.cat === 'gaji' || u.cat === 'bonus'))) q.flow = 'in';

@@ -70,7 +70,28 @@
 
 .dw-big{display:flex;flex-direction:column;gap:1px;margin:10px 0 2px}
 .dw-big b{font-family:var(--f-display);font-size:34px;font-weight:800;letter-spacing:-.8px;line-height:1.05;font-variant-numeric:tabular-nums}
-.dw-big.dw-tone-in b{color:var(--in)}
+.dw-big.dw-tone-in b,.dw-big.dw-tone-down b{color:var(--in)}
+.dw-big.dw-tone-up b{color:var(--out)}
+
+/* price chart */
+.dw-chart{margin:12px -4px 2px}
+.dw-chart svg{display:block;width:100%;height:auto;overflow:visible}
+.dw-ch-area{fill:color-mix(in srgb,var(--brand) 11%,transparent)}
+.dw-ch-line{fill:none;stroke:var(--brand);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.dw-bot.dw-new .dw-ch-line{stroke-dasharray:1;stroke-dashoffset:1;animation:dwDraw 1.1s var(--out-expo) .2s forwards}
+@keyframes dwDraw{to{stroke-dashoffset:0}}
+.dw-ch-pt{cursor:pointer}
+.dw-ch-hit{fill:transparent}
+.dw-ch-dot{fill:var(--surface);stroke:var(--brand);stroke-width:2.2}
+.dw-ch-base .dw-ch-dot{fill:var(--brand)}
+.dw-ch-cur .dw-ch-dot{fill:var(--brand)}
+.dw-chart.dw-tone-up .dw-ch-cur .dw-ch-dot{fill:var(--out);stroke:var(--out)}
+.dw-chart.dw-tone-down .dw-ch-cur .dw-ch-dot{fill:var(--in);stroke:var(--in)}
+.dw-ch-sel .dw-ch-dot{stroke:var(--ink);stroke-width:3}
+.dw-ch-v{font:700 10.5px var(--f-body);fill:var(--ink-2)}
+.dw-ch-d{font:600 10px var(--f-body);fill:var(--ink-3)}
+.dw-ch-cap{min-height:17px;margin-top:2px;text-align:center;font-size:12px;font-weight:600;color:var(--ink-3)}
+.dw-ch-cap b{color:var(--ink);font-weight:800}
 .dw-big small{font-size:12px;font-weight:600;color:var(--ink-3)}
 .dw-bot.dw-new .dw-big b{animation:dwNum .7s var(--spring) .12s both}
 @keyframes dwNum{from{opacity:0;transform:translateY(10px) scale(.9);filter:blur(4px)}}
@@ -134,5 +155,6 @@
 @media (prefers-reduced-motion: reduce){
   .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
   .dw-face .dw-eyes,.dw-typing .dw-card i{animation:none}
+  .dw-bot.dw-new .dw-ch-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
   .dw-fab{transition:opacity .2s}
 }
