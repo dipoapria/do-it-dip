@@ -55,6 +55,21 @@ Perbarui file ini setiap ada fitur yang selesai, supaya tidak ada yang terlewat.
 | **Kekayaan bersih (aset − utang)** | rencana awal | ✅ Dompet, catatan perencana di Rekap, dan laptop |
 | **Pemeriksaan rasio cicilan terhadap pendapatan** | rencana awal | ✅ catatan perencana di Rekap (batas aman 30%) |
 
+## Asisten Dwit
+
+Asisten yang menjawab pertanyaan apa saja soal catatan. Semua angka dihitung di HP dari catatan sendiri (`src/ask/`, tes di `tests/ask.test.ts`). Gemini hanya dipakai nanti (Tahap 8) untuk memahami kalimat pertanyaan, selalu dengan izin, dan tanpa data transaksi. Dikerjakan bertahap, tiap tahap diuji dan diterbitkan sendiri.
+
+| Fitur | Sumber | Status |
+|---|---|---|
+| **Tahap 1 — fondasi + tanya-jawab dasar** | permintaan | ✅ tombol Dwit mengambang (bisa digeser ke tepi kiri/kanan, posisi diingat, mengecil saat layar digulir) → layar obrolan yang terbuka melingkar dari tombol. Dwit menjawab *kapan terakhir / pertama*, *habis berapa*, *berapa kali*, *rata-rata (per transaksi/hari/minggu/bulan)*, *cari / daftar / harga*, *kapan saja*. Memahami bahasa santai dan singkatan (brp, kpn, kmrn, baso, nasgor, 15rb, goceng), salah ketik, gelar (Pak Budi), kata waktu (kemarin malam, 3 bulan terakhir, sejak gajian, tiap Sabtu, Q3, 1–15 Nov), dompet, buku (*di buku usaha*, *semua buku*), batas nominal (*di atas 500rb*). Aturan hitung sama dengan Rekap (transfer, investasi, dan utang bukan pengeluaran; struk dihitung sekali; bayar bersama = bagianmu). Jawaban: kalimat santai + angka besar + transaksi yang bisa diketuk + *Cara hitung* + asumsi dan pilihan *Maksudmu yang lain?* + pertanyaan lanjutan; mode *Lengkap/Ringkas*. Nama panggilan ditanya sekali dan bisa diganti (*panggil aku …*), ikut cadangan; riwayat 50 obrolan hanya di HP ini, bisa dihapus (dengan urungkan) dan ikut terhapus saat *Hapus semua data*. Nominal ikut tersamar saat mata ditutup |
+| Tahap 2 — harga per barang dan perbandingan (naik/turun, grafik mini) | permintaan | ⏳ |
+| Tahap 3 — peringkat, pola, dompet/saldo/biaya admin, anggaran/target/utang/investasi | permintaan | ⏳ |
+| Tahap 4 — pertanyaan lanjutan, *Ajari Dwit*, ingat koreksi *Bukan ini maksudku* | permintaan | ⏳ |
+| Tahap 5 — kenapa / saran / bagaimana kalau | permintaan | ⏳ |
+| Tahap 6 — perintah (*catat …*, *buka …*) dengan konfirmasi + panel samping laptop (Ctrl+K) | permintaan | ⏳ |
+| Tahap 7 — wawasan di layar pembuka Dwit | permintaan | ⏳ |
+| Tahap 8 — bantuan AI untuk kalimat yang belum dipahami (izin tiap kali, hanya kalimatnya) | permintaan | ⏳ |
+
 ## Keamanan & data
 
 | Fitur | Sumber | Status |

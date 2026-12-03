@@ -117,9 +117,15 @@ export interface Settings {
   /** AI share analyses by ticker (synced, so the laptop can read them too) and the plain-language switch (this device). */
   stockAI: Record<string, unknown>;
   anlSimple: boolean;
+  /** Dwit, the assistant: what it calls the person (synced), compact answers, where its button sits, and whether it
+   *  already asked for a nickname (these three stay on this device). */
+  dwNick: string;
+  dwCompact: boolean;
+  dwPos: { s: 'l' | 'r'; y: number } | null;
+  dwAsked: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false };
+export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwCompact: false, dwPos: null, dwAsked: false };
 
 import { DICT, DICT_INCOME } from './dict.ts';
 

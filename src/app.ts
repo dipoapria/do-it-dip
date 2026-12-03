@@ -33,6 +33,7 @@ import { lineShare, splitBill, unitPrice } from './split.ts';
 import { annualised, dividendsByYear, positionLevel, series, tech, trendLevel } from './stocktech.ts';
 import { linkTerms, termByKey } from './glossary.ts';
 import { initDesk, render as renderDesk, sync as syncDesk } from './desk.ts';
+import { dwitReset, initDwit } from './dwit.ts';
 import { gridHTML, monthSums, pickerHTML, sumsHTML } from './calview.ts';
 import { addDays, addMonths, BLN, BULAN, dayLabel, daysIn, digitsOnly, esc, fmtN, HARI, HARI_P, longDate, monthName, pad, pct, rp, shortTxt, toD, todayStr } from './format.ts';
 import { BASE_CATS, BOOK_KW, BOOKS, CATS, catsFor, IN_CATS, WALLET_CATALOG, OUT_CATS, WALLET_COLORS, WALLET_ICON } from './model.ts';
@@ -3408,7 +3409,7 @@ async function afterCloudLogin(email) {
 function afterDataReset() {
   applyBookTint(); S.bSeen = null; S.mk = null; S.drill = null; S.wsel = null; S.wall = false; S.nl = ''; S.nlOv = {}; S.m = null; closeDrill(true); closeComposer();
   applyTheme(store.data.settings.theme);
-  syncDesk();
+  syncDesk(); dwitReset();
   if (!store.data.settings.onboarded) { showOnboarding(); return; }
   $('onb').hidden = true; refresh(); goTab(0);
 }
@@ -4134,6 +4135,7 @@ export async function start() {
   initDesk({ icons, onPhoneShown, exportExcel, recon: () => { const k = reconDue(new Date(), store.data.settings); S.rcOffered = true; sRecon(k ? { weekly: true, week: k } : {}); } });
   initLock({ icons, toast, onWipe: async () => { await store.wipe(); afterDataReset(); } });
   initStories({ icons, toast, goRekap: () => goTab(1) });
+  initDwit({ icons, toast, openTx: (id) => sTx(id), openRcpt: (id) => sRcpt(id), walletName: (id) => W(id).name, curBook: BK });
   // lock screen first, before anything is visible; not again right after "Perbarui" reloaded the app
   let justUpdated = false; try { justUpdated = Date.now() - Number(sessionStorage.getItem('dip-reload') || 0) < 30000; sessionStorage.removeItem('dip-reload'); } catch { /* storage blocked */ }
   if (store.data.settings.onboarded && !justUpdated) lockNow();

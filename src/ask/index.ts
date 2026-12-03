@@ -1,0 +1,32 @@
+// Dwit, the assistant: one entry point. A question → the reading and the answer, computed from the records on
+// this device. Pure: the caller passes the records in.
+import type { Tx, Wallet } from '../model.ts';
+import { buildLex, type Lex } from './lexicon.ts';
+import { readQuestion, type Read } from './parse.ts';
+import { say, starters, type Answer, type SayEnv } from './say.ts';
+
+export type { Answer, Row } from './say.ts';
+export type { Lex } from './lexicon.ts';
+export { rs } from './text.ts';
+
+export interface AskEnv {
+  today: string; lex: Lex; book: string; books: string[]; nick: string;
+  wallet: (id: string) => string; bookName: (id: string) => string;
+}
+
+/** The index of the records (rebuild when the records change). */
+export const makeLex = (txs: Tx[], wallets: Wallet[]): Lex => buildLex(txs, wallets);
+
+/** Paydays: days with salary income (for "sejak gajian"). */
+export function paydays(lex: Lex): string[] {
+  const out = new Set<string>();
+  for (const d of lex.docs) if (d.t.type === 'in' && (d.t.cat === 'gaji' || /\bgaji/.test(d.text))) out.add(d.t.date);
+  return [...out].sort();
+}
+
+export function ask(text: string, env: AskEnv): { read: Read; answer: Answer } {
+  const read = readQuestion(text, { today: env.today, paydays: paydays(env.lex), lex: env.lex, book: env.book, books: env.books });
+  const answer = say(read, env as SayEnv);
+  return { read, answer };
+}
+export const firstQuestions = (env: AskEnv, n = 4) => starters(env as SayEnv, n);

@@ -1,0 +1,172 @@
+// Dwit's understanding of a question: a cleaned sentence → a Query (what is asked, about what, over which period,
+// with which filters), how sure Dwit is, and other readings to offer. Pure: no storage or UI.
+import { norm, parseMoney, STOP, VERBS } from './text.ts';
+import { readTime, type Span, type TimeCtx } from './when.ts';
+import { resolve, type Lex, type Unit } from './lexicon.ts';
+
+export type Intent =
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile'
+  | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
+export type Flow = 'out' | 'in';
+
+export interface Query {
+  intent: Intent;
+  /** Subject: every unit must hold (AND). Empty = everything. */
+  units: Unit[];
+  /** Periods in the order said; the first one filters. */
+  spans: Span[];
+  flow?: Flow;
+  wallets: string[];
+  min?: number; max?: number;
+  /** Book id, or 'all'. */
+  book: string;
+  /** For averages: per day / week / month / transaction. */
+  per?: 'day' | 'week' | 'month' | 'tx';
+  /** The verb the person used ("makan", "beli", "isi"), echoed in the answer. */
+  verb?: string;
+  /** The nickname, for "panggil aku …". */
+  nick?: string;
+  /** What 'soon' stands for (a kind of question coming in a later stage). */
+  soon?: string;
+}
+export interface Read {
+  q: Query;
+  /** 0..1: how sure Dwit is about this reading. */
+  conf: number;
+  unknown: string[];
+  notes: string[];
+  alts: { label: string; units: Unit[] }[];
+  norm: string;
+}
+export interface Env extends TimeCtx { lex: Lex; book: string; books: string[] }
+
+const BOOK_NAMES: Record<string, string> = { pribadi: 'pribadi', freelance: 'freelance', usaha: 'usaha', bisnis: 'usaha', keluarga: 'keluarga' };
+/** Words that only say "money out / money in". */
+const OUT_W = /\b(pengeluaran|keluar|habis|spend|boros|ngeluarin|dikeluarkan|terpakai|kepakai)\b/;
+const IN_W = /\b(pemasukan|pendapatan|penghasilan|masuk|diterima|terima|nerima|dapat|dapet|didapat|cuan)\b/;
+
+/** Cut what matched out of the text (keeps the rest for the subject). */
+const cut = (t: string, m: RegExpMatchArray | null) => (m && m.index !== undefined ? t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length) : t);
+
+export function readQuestion(text: string, env: Env): Read {
+  const n = norm(text);
+  const q: Query = { intent: 'unknown', units: [], spans: [], wallets: [], book: env.book };
+  const r: Read = { q, conf: 0, unknown: [], notes: [], alts: [], norm: n };
+  if (!n) return r;
+
+  // ---- conversation: nickname, greetings, thanks, who / what can you do
+  const nk = n.match(/\b(?:panggil|sebut|manggil)(?:\s+saja)?\s+(?:saya|gue)\s+(?:dengan\s+)?(?:nama\s+)?(.+)$/) || n.match(/\bnama panggilan\s+(?:saya\s+)?(?:itu\s+|adalah\s+)?(.+)$/) || n.match(/\bsaya\s+(?:mau\s+|ingin\s+|pengen\s+)?dipanggil\s+(.+)$/);
+  if (nk) {
+    const nick = nk[1].replace(/\b(saja|ya|dong|deh|aja|yah|nih|sih|please|tolong|mulai sekarang|sekarang|seterusnya|terus)\b/g, ' ').replace(/[^a-z0-9 -]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (nick && nick.length <= 24) { q.intent = 'nick'; q.nick = nick.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); r.conf = 1; return r; }
+  }
+  if (/^(hai|hay|halo|hallo|helo|hello|hi|hey|hei|pagi|siang|sore|malam|selamat (pagi|siang|sore|malam)|assalamualaikum|assalamu alaikum|permisi|woi|oi|p|tes|test|dwit)( dwit)?$/.test(n)) { q.intent = 'hello'; r.conf = 1; return r; }
+  if (/^(makasih|makasi|terima kasih|trims|thanks|thank you|thx|tq|ty|mantap|mantab|sip|siap|oke|ok|okay|okey|nice|keren|good|bagus|wow|wah|oh gitu|oh begitu|paham|noted)( banget| ya| dwit| sekali| deh)*$/.test(n)) { q.intent = 'thanks'; r.conf = 1; return r; }
+  if (/\b(kamu bisa apa|bisa apa saja|bisa ngapain|bisa bantu apa|cara pakai|cara pakainya|bantuan|help|contoh pertanyaan|contoh soal|bisa ditanya apa|tanya apa saja)\b/.test(n)) { q.intent = 'help'; r.conf = 1; return r; }
+  if (/^(siapa kamu|kamu siapa|kamu itu apa|kamu apa|siapa dwit|dwit itu apa|kenalan)\b/.test(n)) { q.intent = 'who'; r.conf = 1; return r; }
+
+  let t = ' ' + n + ' ';
+  // ---- book: "di buku usaha", "semua buku"
+  const bm = t.match(/\b(?:di |dalam |pada )?buku (pribadi|freelance|usaha|bisnis|keluarga)\b/);
+  if (bm) { const b = BOOK_NAMES[bm[1]]; q.book = env.books.includes(b) ? b : b; t = cut(t, bm); }
+  const ba = t.match(/\b(?:di |dari )?(?:semua|seluruh) buku\b/);
+  if (ba) { q.book = 'all'; t = cut(t, ba); }
+
+  // ---- periods
+  const tm = readTime(t.trim(), env);
+  q.spans = tm.spans;
+  t = ' ' + tm.rest + ' ';
+
+  // ---- amount filters: "di atas 500rb", "kurang dari 50 ribu", "antara 100rb dan 200rb"
+  const between = t.match(/\bantara\s+((?:rp\s*)?[\d.,]+\s*(?:ribu|juta|k)?)\s+(?:dan|sampai|-)\s+((?:rp\s*)?[\d.,]+\s*(?:ribu|juta|k)?)/);
+  if (between) {
+    const a = parseMoney(between[1]), b = parseMoney(between[2]);
+    if (a && b) { q.min = Math.min(a.value, b.value); q.max = Math.max(a.value, b.value); t = cut(t, between); }
+  }
+  const lo = t.match(/\b(?:di atas|diatas|lebih dari|lebih besar dari|melebihi|minimal|minimum|min|paling sedikit|sedikitnya|>=?|mulai dari)\s+((?:rp\s*)?[\d.,]+(?:\s*(?:ribu|juta|k|miliar))?|[a-z]+(?: [a-z]+){0,4})/);
+  if (lo) { const v = parseMoney(lo[1]); if (v) { q.min = v.value; t = cut(t, lo); } }
+  const hi = t.match(/\b(?:di bawah|dibawah|kurang dari|lebih kecil dari|maksimal|maksimum|max|paling banyak|tidak lebih dari|<=?)\s+((?:rp\s*)?[\d.,]+(?:\s*(?:ribu|juta|k|miliar))?|[a-z]+(?: [a-z]+){0,4})/);
+  if (hi) { const v = parseMoney(hi[1]); if (v) { q.max = v.value; t = cut(t, hi); } }
+
+  // ---- wallets ("pakai gopay", "dari BSB")
+  for (const w of env.lex.wallets) {
+    const m = t.match(w.re);
+    if (m) { q.wallets.push(w.id); t = cut(t, m); }
+  }
+
+  // ---- what is asked
+  const s = t;
+  const has = (re: RegExp) => re.test(s) || re.test(' ' + n + ' ');
+  const ride = /\b(naik|turun) (gojek|grab|ojol|ojek|taksi|taxi|kereta|krl|mrt|lrt|bus|busway|transjakarta|pesawat|kapal|angkot|motor|mobil|maxim|gocar|goride|grabcar|grabbike|bentor|becak|travel|damri)\b/.test(s);
+  if (/\b(kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|lebih mahal|lebih murah|lebih boros|lebih hemat)\b/.test(s) || (!ride && /\b(naik|turun)\b/.test(s) && /\b(harga|berapa|persen|naiknya|turunnya)\b|%/.test(s))) { q.intent = 'soon'; q.soon = 'compare'; }
+  else if (/\b(kenapa|mengapa|kok bisa|penyebab|sebabnya|gimana biar|bagaimana biar|bagaimana supaya|cara hemat|tips|saran|hemat)\b/.test(s)) { q.intent = 'soon'; q.soon = 'why'; }
+  else if (/\b(paling (besar|banyak|boros|sering|mahal|murah|kecil|jarang)|terbesar|terbanyak|termahal|termurah|tersering|top \d|top|ranking|peringkat|urutan)\b/.test(s)) { q.intent = 'soon'; q.soon = 'rank'; }
+  else if (/\b(saldo|sisa uang|uang saya (ada|tinggal)|anggaran|budget|target|tabungan|utang|hutang|piutang|pinjaman|cicilan saya|investasi|saham|reksadana|deposito|emas|portofolio|porto)\b/.test(s) && !/\b(beli|bayar)\b/.test(s)) { q.intent = 'soon'; q.soon = 'money'; }
+  else if (/\b(kalau|kalo|andai|seandainya|misal|misalnya|jika)\b.*\b(berhenti|stop|kurangi|hemat|tidak beli|nggak beli|ga beli)\b/.test(s)) { q.intent = 'soon'; q.soon = 'whatif'; }
+  else if (/\b(hari apa|jam berapa|pola|kebiasaan|tren|trend|grafik|perkembangan)\b/.test(s)) { q.intent = 'soon'; q.soon = 'pattern'; }
+  else if (/\b(berapa kali|berapa sering|seberapa sering|seberapa banyak kali|frekuensi|jumlah transaksi|berapa transaksi|banyaknya transaksi|sering tidak|sering nggak)\b/.test(s)) q.intent = 'count';
+  else if (/\b(rata-rata|biasanya (habis|keluar|berapa|segini))\b/.test(s)) q.intent = 'avg';
+  else if (/\b(kapan saja|tanggal berapa saja|hari apa saja|kapan aja)\b/.test(s)) q.intent = 'dates';
+  else if (/\b(pertama kali|pertama|paling awal|awal mula|sejak kapan|mulai kapan)\b/.test(s)) q.intent = 'first';
+  else if (/\b(terakhir|terbaru|paling baru|paling akhir)\b/.test(s) || /\bkapan\b/.test(s)) q.intent = 'last';
+  else if (/\bharga(nya)?\b/.test(s)) q.intent = 'list';
+  else if (/\b(beli|bayar|makan|minum|belanja|jajan|pesan|order) apa\b|\bapa (saja|aja) yang\b|\bngapain (saja|aja)\b/.test(s)) q.intent = 'list';
+  else if (/\b(berapa|total|jumlah|habis|keluar|pengeluaran|pemasukan|pendapatan|penghasilan|spend|ngeluarin|nyampe|sampai berapa)\b/.test(s)) q.intent = 'sum';
+  else if (/\b(cari|tampilkan|tunjukkan|lihat|daftar|list|rincian|riwayat|history|histori|apa saja|mana saja|transaksi|catatan)\b/.test(s)) q.intent = 'list';
+  else if (/\bharga\b/.test(s)) q.intent = 'list';
+  void has;
+
+  // ---- money in / out
+  if (IN_W.test(s)) q.flow = 'in';
+  else if (OUT_W.test(s)) q.flow = 'out';
+
+  // ---- averages: per day / week / month
+  if (q.intent === 'avg' || q.intent === 'sum') {
+    const pm = s.match(/\b(?:per|tiap|setiap|se)\s?(hari|minggu|bulan|transaksi|kali)\b|\b(sehari|seminggu|sebulan|harian|mingguan|bulanan)\b/);
+    if (pm) {
+      t = cut(t, pm);
+      const w = pm[1] || pm[2];
+      q.per = /hari|harian/.test(w) ? 'day' : /minggu/.test(w) ? 'week' : /bulan/.test(w) ? 'month' : 'tx';
+      if (q.intent === 'sum') q.intent = 'avg';
+    }
+  }
+
+  // ---- subject: what is left after question words, fillers, flows, periods and filters
+  const words = t.replace(/\b(sehari|seminggu|sebulan|harian|mingguan|bulanan|per|kali|biasanya|paling|apa|saja|kapan)\b/g, ' ')
+    .split(' ').filter((w) => w && !STOP.has(w) && !OUT_W.test(w) && !IN_W.test(w) && !/^[\d.,]+$/.test(w) && !/^(dan|atau|vs)$/.test(w));
+  const verbs = words.filter((w) => VERBS.has(w));
+  const content = words.filter((w) => !VERBS.has(w));
+  q.verb = verbs[0];
+  let subj = content;
+  // only a verb left: the verb is the subject when it names one ("jajan", "belanja", "makan", "nonton", "ngopi")
+  if (!subj.length && verbs.length) { subj = verbs.filter((v) => /^(jajan|belanja|makan|nonton|ngopi|langganan|minum|servis)$/.test(v)); if (subj.length) q.verb = undefined; }
+  // "berapa kali ke indomaret": a place you go to
+  if (!q.verb && subj.length && new RegExp(`\\bke ${subj[0]}\\b`).test(n)) q.verb = 'ke';
+  if (subj.length) {
+    const res = resolve(subj, env.lex);
+    q.units = res.units; r.unknown = res.unknown; r.notes.push(...res.notes); r.alts = res.alts;
+  }
+  const u0 = q.units[0];
+  if (q.verb && q.units.length === 1 && u0.k === 'w' && u0.any.length === 1) {
+    const ph = q.verb + ' ' + u0.any[0], dfp = env.lex.df.get(ph) || 0, dfw = env.lex.df.get(u0.any[0]) || 0;
+    if (dfp >= 1 && dfp >= 0.8 * dfw) { q.units = [{ k: 'w', any: [ph], label: ph }]; q.verb = undefined; }
+  }
+  // "kapan terakhir gajian": gajian names income; money words do not flip it
+  if (q.units.some((u) => u.k === 'cat' && (u.cat === 'gaji' || u.cat === 'bonus'))) q.flow = 'in';
+
+  // ---- fall-backs
+  if (q.intent === 'unknown') {
+    if (q.units.length) q.intent = 'profile';
+    else if (q.spans.length || q.flow || q.wallets.length || q.min || q.max) q.intent = q.min || q.max ? 'list' : 'sum';
+  }
+  if ((q.min || q.max) && (q.intent === 'sum' || q.intent === 'profile') && !/\b(berapa|total|jumlah)\b/.test(s)) q.intent = 'list';
+
+  // ---- how sure
+  let c = q.intent === 'unknown' ? 0.1 : 0.6;
+  if (q.units.length) c += 0.25;
+  if (q.spans.length || q.flow || q.wallets.length) c += 0.1;
+  c -= 0.3 * r.unknown.length;
+  if (r.unknown.length && !q.units.length) c = Math.min(c, 0.25);
+  r.conf = Math.max(0, Math.min(1, c));
+  return r;
+}
