@@ -82,6 +82,15 @@ export function followUp(raw: string, r: Read, prev: Read | null, lex: Lex): str
     return tidy(b);
   };
 
+  // "kenapa?", "kok bisa?" after a comparison, a total or a budget: why that changed
+  if (/^(kenapa|mengapa|kok|kok bisa|kenapa ya|kenapa gitu|kok gitu|kok bisa gitu|kok bisa begitu|kenapa bisa|kok banyak|kok gede|penyebabnya apa|apa penyebabnya)( (ya|sih|tuh|bisa|gitu|begitu))*$/.test(n)) {
+    if (prev.q.intent === 'plan' && (prev.q.pmode === 'budget' || prev.q.pmode === 'budgets')) return tidy(`kenapa anggaran ${subj.join(' ')} jebol`);
+    if (['compare', 'sum', 'avg', 'count', 'rank'].includes(prev.q.intent) && prev.q.flow !== 'in') {
+      // two periods said ("bulan ini vs bulan lalu"): the first against the second
+      const sp = prev.q.spans.filter((x) => x.unit !== 'wd' && x.unit !== 'all' && x.unit !== 'now').map((x) => x.label.replace(/ \(.*\)$/, ''));
+      return tidy(sp.length >= 2 ? `kenapa ${subj.join(' ') || 'pengeluaran'} ${sp[0]} ${carry} naik dibanding ${sp[1]}` : `kenapa ${subj.join(' ') || 'pengeluaran'} ${prevTime} ${carry} naik`);
+    }
+  }
   // "kalau bulan lalu?", "tahun ini gimana?", "di buku usaha?", "yang pakai gopay aja": a new period, wallet or book
   if (!q.units.length && !strong && (q.spans.length || q.wallets.length || bookOf(r))) {
     const base = q.spans.length ? tidy((prev.noTime || prev.norm) + ' ' + (bookOf(r) ? '' : bookOf(prev))) : prev.norm;

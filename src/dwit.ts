@@ -96,7 +96,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger);
+  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -213,6 +213,17 @@ function projTap(rect) {
   const i = Number(rect.dataset.i), x = Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2;
   const g = box.querySelector('.dw-c2-guide'); if (g) { g.setAttribute('x1', x.toFixed(1)); g.setAttribute('x2', x.toFixed(1)); }
   box.querySelector('.dw-ch-cap').innerHTML = projCap(c, i);
+}
+/* ---------------- "kenapa": a waterfall — the total before, each cause (+ red, − green), the total now ---------------- */
+function fallHTML(f) {
+  if (!f?.steps?.length) return '';
+  let c = f.from.v; const cs = [c]; for (const s of f.steps) { c += s.v; cs.push(c); }
+  const hi = Math.max(1, f.from.v, f.to.v, ...cs), pc = (x) => (Math.max(0, x) / hi) * 100;
+  const row = (lab, a, b, val, cls, i) => `<div class="dw-wf-r ${cls}" role="listitem" style="--l:${pc(Math.min(a, b)).toFixed(2)}%;--w:${Math.max(1.2, Math.abs(pc(b) - pc(a))).toFixed(2)}%;--i:${i}"><span class="dw-wf-l">${esc(lab)}</span><span class="dw-wf-t"><i></i></span><b class="m">${esc(val)}</b></div>`;
+  let cur = f.from.v; const rows = [row(f.from.label, 0, f.from.v, rs(f.from.v), 'dw-wf-base', 0)];
+  f.steps.forEach((s, i) => { rows.push(row(s.label, cur, cur + s.v, `${s.v > 0 ? '+' : '−'}${rs(Math.abs(s.v))}`, s.v > 0 ? 'dw-wf-up' : 'dw-wf-dn', i + 1)); cur += s.v; });
+  rows.push(row(f.to.label, 0, f.to.v, rs(f.to.v), 'dw-wf-now', f.steps.length + 1));
+  return `<div class="dw-wf" role="list" aria-label="Dari ${esc(f.from.label)} ${esc(rs(f.from.v))} ke ${esc(f.to.label)} ${esc(rs(f.to.v))}">${rows.join('')}</div>`;
 }
 /* the small statement under it: money now, what goes out and comes in, what is left */
 function ledgerHTML(ls) {

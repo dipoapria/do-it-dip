@@ -16,6 +16,7 @@ import { walletAnswer } from './wallets.ts';
 import { investAnswer } from './assets.ts';
 import { planAnswer } from './plans.ts';
 import { runwayAnswer } from './runway.ts';
+import { whyAnswer } from './why.ts';
 import { catOfPhrase, describe, inNotes, type Taught } from './teach.ts';
 import type { Asset } from '../invest.ts';
 import type { Debt, Goal } from '../plan.ts';
@@ -44,6 +45,8 @@ export interface Answer {
   proj?: { pts: number[]; from: string; end: string; endLabel: string; marks: { i: number; label: string; kind: 'in' | 'out' }[] };
   /** Money now, what goes out and comes in, and what is left (a small statement). */
   ledger?: { label: string; sub?: string; v: number; kind: 'start' | 'out' | 'in' | 'end' }[];
+  /** A waterfall: the total before → what changed (+ up, − down) → the total now. */
+  fall?: { from: { label: string; v: number }; steps: { label: string; v: number }[]; to: { label: string; v: number } };
   rows?: Row[]; more?: number;
   /** How it was counted. */
   how?: string[];
@@ -201,6 +204,7 @@ export function say(r: Read, env: SayEnv): Answer {
   if (q.intent === 'unknown' || (r.conf < 0.3 && !q.units.length)) return unknown(r, env);
   const all = select(q, env.lex);
   if (q.units.length && !all.length) return none(q, r, env);
+  if (q.intent === 'why') return whyAnswer(r, env.lex, { Hey, em, today: env.today, howBase: [lookedIn(q), scope(q, env), notes || ''].filter(Boolean), subj, budgets: env.budgets || {}, rows: (hs, n) => rows(hs, env, n) });
   if (q.intent === 'rank') {
     const isIn = q.flow === 'in' || q.units.some((u) => u.k !== 'w' && !!CATS[u.cat]?.inc);
     return rankAnswer(r, env.lex, all, { Hey, em, today: env.today, howBase: [lookedIn(q), scope(q, env), notes || ''].filter(Boolean), subj: subj || (isIn ? 'pemasukan' : 'pengeluaran'), isIn, rows: (hs, n) => rows(hs, env, n) });
@@ -376,10 +380,12 @@ function unknown(r: Read, env: SayEnv): Answer {
   };
 }
 const SOON: Record<string, string> = {
-  compare: 'membandingkan pengeluaran antarperiode (misal bulan ini vs bulan lalu)', compare2: 'membandingkan harga antartoko atau antarpenjual', why: 'menjawab “kenapa” dan kasih saran hemat', rank: 'bikin peringkat (paling besar, paling sering)',
+  compare: 'membandingkan pengeluaran antarperiode (misal bulan ini vs bulan lalu)', compare2: 'membandingkan harga antartoko atau antarpenjual', why: 'kasih tips dan saran hemat', rank: 'bikin peringkat (paling besar, paling sering)',
   money: 'anggaran, target tabungan, dan utang', runway: 'menghitung cukup nggak uangmu sampai gajian', whatif: 'hitung andai-andai', pattern: 'baca pola dan tren (hari apa, jam berapa)',
 };
 function soon(q: Query, env: SayEnv): Answer {
+  // a bare "kenapa?" with nothing before it to explain
+  if (q.soon === 'whybare') return { kind: 'chat', text: 'Kenapa yang mana nih? Coba tanya lebih lengkap, misalnya:', next: [{ label: 'Kenapa bulan ini boros?', ask: 'kenapa bulan ini boros' }, { label: 'Kenapa anggaranku jebol?', ask: 'kenapa anggaranku jebol' }, { label: 'Kenapa jajan banyak?', ask: 'kenapa jajan bulan ini banyak' }] };
   return { kind: 'soon', text: `Aku lagi belajar ${SOON[q.soon || ''] || 'jenis pertanyaan ini'} — bakal bisa di update berikutnya. Sementara ini aku udah bisa yang begini:`, next: starters(env, 4) };
 }
 

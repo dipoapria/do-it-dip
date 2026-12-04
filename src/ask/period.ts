@@ -182,6 +182,8 @@ export function compareAnswer(r: Read, all: Hit[], kit: PeriodKit): Answer {
   if (cur.unit === 'week') next.push({ label: 'Bulan ini vs bulan lalu', ask: `${what} bulan ini vs bulan lalu` });
   if (topCat) next.push({ label: `${topCat} saja`, ask: `${topCat.toLowerCase()} ${aName} vs ${bName}` });
   if (!q.units.length && !isIn) next.push({ label: 'Pemasukan juga', ask: `pemasukan ${aName} vs ${bName}` });
+  // spending that changed: the full explanation is one tap away
+  if (!isIn && sb && !small) next.unshift({ label: 'Kenapa?', ask: `kenapa ${what} ${aName} ${up ? 'naik' : 'turun'}${named ? ` dibanding ${bName}` : ''}` });
   return {
     kind: 'ok', text, big: !sb ? rs(sa) : ratio ? `${one(ratio)}x` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${pct(p)}%`,
     bigSub: `${rs(sb)} → ${rs(sa)} · ${partial ? `${aWin} vs ${bWin}` : `${bName} → ${aName}`}`, tone,
@@ -190,7 +192,7 @@ export function compareAnswer(r: Read, all: Hit[], kit: PeriodKit): Answer {
 }
 const one = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',');
 const full = (s: Span) => s.label.match(/\(([^)]+)\)$/)?.[1] || s.label;
-function current(unit: Span['unit'], today: string): Span {
+export function current(unit: Span['unit'], today: string): Span {
   if (unit === 'week') { const wd = (new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7, from = addD(today, -wd); return { from, to: addD(from, 6), label: 'minggu ini', unit, anchor: today }; }
   if (unit === 'year') return { from: today.slice(0, 4) + '-01-01', to: today.slice(0, 4) + '-12-31', label: 'tahun ini', unit, anchor: today };
   if (unit === 'quarter') { const m = Math.floor((Number(today.slice(5, 7)) - 1) / 3) * 3 + 1, from = `${today.slice(0, 4)}-${String(m).padStart(2, '0')}-01`; return { from, to: addD(addM(from, 3), -1), label: 'kuartal ini', unit, anchor: today }; }

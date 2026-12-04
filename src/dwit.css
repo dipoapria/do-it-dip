@@ -116,6 +116,21 @@
 .dw-c2-db{fill:var(--surface);stroke:var(--ink-3);stroke-width:2}
 .dw-c2-hit{fill:transparent;cursor:pointer}
 .dw-c2-lg text{font:700 10.5px var(--f-body);fill:var(--ink-2)}
+/* "kenapa": the waterfall (each row a floating bar on one scale) */
+.dw-wf{display:flex;flex-direction:column;gap:7px;margin:12px 0 2px}
+.dw-wf-r{display:grid;grid-template-columns:minmax(0,36%) 1fr auto;align-items:center;gap:8px}
+.dw-wf-l{font-size:12px;font-weight:700;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw-wf-t{position:relative;height:14px;border-radius:5px;background:var(--surface-2)}
+.dw-wf-t i{position:absolute;top:0;bottom:0;left:var(--l);width:var(--w);border-radius:5px;background:color-mix(in srgb,var(--ink-3) 55%,transparent);transform-origin:left center}
+.dw-wf-up .dw-wf-t i{background:var(--out)}
+.dw-wf-dn .dw-wf-t i{background:var(--in)}
+.dw-wf-now .dw-wf-t i{background:var(--brand)}
+.dw-wf-r b{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;min-width:50px;text-align:right}
+.dw-wf-up b{color:var(--out)}
+.dw-wf-dn b{color:var(--in)}
+.dw-wf-now .dw-wf-l,.dw-wf-now b{color:var(--ink);font-weight:800}
+.dw-wf-now{padding-top:6px;border-top:1px dashed color-mix(in srgb,var(--ink-3) 35%,transparent)}
+.dw-bot.dw-new .dw-wf-t i{animation:dwBar .7s var(--out-expo) calc(.15s + var(--i) * .08s) both}
 /* runway: the balance line to payday, its dots, and the statement */
 .dw-pj.dw-tone-good .dw-ch-line{stroke:var(--in)}
 .dw-pj.dw-tone-good .dw-ch-area{fill:color-mix(in srgb,var(--in) 11%,transparent)}
@@ -260,6 +275,6 @@
   .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
   .dw-face .dw-eyes,.dw-typing .dw-card i{animation:none}
   .dw-bot.dw-new .dw-ch-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
-  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i,.dw-bot.dw-new .dw-ldg-r{animation:none}
+  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i,.dw-bot.dw-new .dw-ldg-r,.dw-bot.dw-new .dw-wf-t i{animation:none}
   .dw-fab{transition:opacity .2s}
 }
