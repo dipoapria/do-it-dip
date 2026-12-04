@@ -9,6 +9,7 @@ import type { Query, Read } from './parse.ts';
 import { byCat, periodOf, select, total, within, type Hit, type Period } from './run.ts';
 import { priceAnswer } from './price.ts';
 import { compareAnswer } from './period.ts';
+import { shopsAnswer, shopsRank } from './shops.ts';
 
 export interface Row { id: string; rcpt?: string; date: string; title: string; sub: string; amt: number; type: Tx['type']; book: string; cat?: string }
 export interface Answer {
@@ -17,6 +18,8 @@ export interface Answer {
   text: string;
   big?: string; bigSub?: string; tone?: 'out' | 'in' | 'flat' | 'up' | 'down' | 'good' | 'bad';
   /** Two running totals (this period and the one compared), per day or per month; `at` = the same day in both. */
+  /** Side by side: one bar per shop / seller (the cheaper one marked). */
+  bars?: { unit: string; items: { label: string; v: number; sub?: string; best?: boolean }[] };
   chart2?: { a: { label: string; v: number[] }; b: { label: string; v: number[] }; at: number; unit: 'hari' | 'bulan'; from: [string, string] };
   /** Price per unit over time (a line with dots); k marks the two purchases compared. */
   chart?: { unit: string; pts: { d: string; v: number; id: string; k?: 'base' | 'cur' }[] };
@@ -123,6 +126,7 @@ export function say(r: Read, env: SayEnv): Answer {
     case 'help': return { kind: 'chat', text: `Aku bisa jawab soal catatanmu: kapan terakhir beli sesuatu, habis berapa, berapa kali, rata-rata, sampai cari transaksi. Coba salah satu ini:`, next: starters(env, 6) };
     case 'soon': return soon(q, env);
   }
+  if (q.intent === 'shops') return shopsAnswer(r, env.lex, { Hey, em, today: env.today, howBase: [scope(q, env), notes || ''].filter(Boolean) });
   if (q.intent === 'unknown' || (r.conf < 0.3 && !q.units.length)) return unknown(r, env);
   const all = select(q, env.lex);
   if (q.units.length && !all.length) return none(q, r, env);
@@ -134,6 +138,11 @@ export function say(r: Read, env: SayEnv): Answer {
     // a price is about one product: "harga sate" with no sate in the notes is not the price of the whole subcategory
     const guess = q.units.some((u) => u.k === 'sub' && u.any.length > 0 && !u.any.some((w) => env.lex.df.get(w) || norm(u.sub) === w));
     if (guess) { const said = q.units.map((u) => (u.k !== 'cat' && u.any.length ? u.any[0] : u.label)).join(' '); return none({ ...q, units: [{ k: 'w', any: [said], label: said }] }, r, env); }
+    // "telur paling murah di mana?": shops, when the notes say where
+    if ((q.price === 'cheap' || q.price === 'dear') && /\b(di ?mana|toko mana|tempat mana|di toko apa|warung mana)\b/.test(r.norm)) {
+      const byShop = shopsRank(r, all, { Hey, em, today: env.today, howBase: [lookedIn(q), scope(q, env)].filter(Boolean) }, q.price === 'cheap');
+      if (byShop) return byShop;
+    }
     return priceAnswer(r, all, { Hey, em, subj: subj || 'barang', howBase: [lookedIn(q), scope(q, env), notes || ''].filter(Boolean), today: env.today });
   }
 

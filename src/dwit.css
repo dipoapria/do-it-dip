@@ -106,6 +106,21 @@
 .dw-c2-db{fill:var(--surface);stroke:var(--ink-3);stroke-width:2}
 .dw-c2-hit{fill:transparent;cursor:pointer}
 .dw-c2-lg text{font:700 10.5px var(--f-body);fill:var(--ink-2)}
+/* side by side bars: the cheaper one green */
+.dw-bars{display:flex;flex-direction:column;gap:9px;margin:12px 0 2px}
+.dw-bars-u{font-size:11.5px;font-weight:700;color:var(--ink-3)}
+.dw-bar{display:grid;grid-template-columns:minmax(0,92px) 1fr auto;align-items:center;gap:9px}
+.dw-bar-l{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.dw-bar-l span{font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw-bar-l small{font-size:10.5px;font-weight:600;color:var(--ink-3)}
+.dw-bar-t{height:12px;border-radius:7px;background:var(--surface-2);overflow:hidden}
+.dw-bar-t i{display:block;height:100%;width:var(--w);border-radius:7px;background:color-mix(in srgb,var(--ink-3) 55%,transparent)}
+.dw-bar-best .dw-bar-t i{background:var(--in)}
+.dw-plain .dw-bar-t i{background:var(--brand)}
+.dw-bar b{font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dw-bar-best b{color:var(--in)}
+.dw-bot.dw-new .dw-bar-t i{animation:dwBar .8s var(--out-expo) calc(.15s + var(--i) * .08s) both}
+@keyframes dwBar{from{width:0}}
 .dw-big small{font-size:12px;font-weight:600;color:var(--ink-3)}
 .dw-bot.dw-new .dw-big b{animation:dwNum .7s var(--spring) .12s both}
 @keyframes dwNum{from{opacity:0;transform:translateY(10px) scale(.9);filter:blur(4px)}}
@@ -170,5 +185,6 @@
   .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
   .dw-face .dw-eyes,.dw-typing .dw-card i{animation:none}
   .dw-bot.dw-new .dw-ch-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
+  .dw-bot.dw-new .dw-bar-t i{animation:none}
   .dw-fab{transition:opacity .2s}
 }

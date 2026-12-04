@@ -3,9 +3,10 @@
 import { norm, parseMoney, STOP, VERBS } from './text.ts';
 import { readTime, type Span, type TimeCtx } from './when.ts';
 import { resolve, type Lex, type Unit } from './lexicon.ts';
+import { readSides } from './shops.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -30,6 +31,9 @@ export interface Query {
   soon?: string;
   /** Price questions: the price now (or in a period), up or down, cheapest / dearest, the average, what went up. */
   price?: 'now' | 'compare' | 'cheap' | 'dear' | 'avg' | 'risers';
+  /** Shops, sellers or services compared ("indomaret atau alfamart"), and a destination said once ("ke kantor"). */
+  sides?: { label: string; units: Unit[] }[];
+  dest?: string;
 }
 export interface Read {
   q: Query;
@@ -108,7 +112,9 @@ export function readQuestion(text: string, env: Env): Read {
   const adviceW = /\b(cara|tips|saran|gimana biar|bagaimana biar|bagaimana supaya|biar|supaya|agar)\b/.test(s);
   const borosW = /\b(boros|hemat)\b/.test(s);
   const twoSpans = q.spans.filter((x) => x.unit !== 'wd' && x.unit !== 'all' && x.unit !== 'now').length >= 2;
-  if ((upDown || cmpW || borosW) && !q.spans.length && /\b(atau|vs|versus)\b/.test(s)) { q.intent = 'soon'; q.soon = 'compare2'; }
+  // "gojek atau grab ke kantor": two named things side by side, even without "lebih murah"
+  const bare = !/\b(kapan|berapa|total|habis|cari|tampilkan|terakhir|pertama|rata-rata|kali|apa saja|daftar)\b/.test(s);
+  if (!q.spans.length && (/\b(vs|versus)\b/.test(s) || (/\batau\b/.test(s) && (upDown || cmpW || borosW || /\b(mana|lebih)\b/.test(s) || bare)))) q.intent = 'shops';
   else if (!priceW && !adviceW && (((upDown || cmpW) && (spendW || twoSpans)) || borosW)) q.intent = 'compare';
   else if (upDown || cmpW) { q.intent = 'price'; q.price = 'compare'; }
   else if (/\b(kenapa|mengapa|kok bisa|penyebab|sebabnya|gimana biar|bagaimana biar|bagaimana supaya|cara hemat|tips|saran|hemat)\b/.test(s)) { q.intent = 'soon'; q.soon = 'why'; }
@@ -146,7 +152,8 @@ export function readQuestion(text: string, env: Env): Read {
   }
 
   // ---- subject: what is left after question words, fillers, flows, periods and filters
-  if (q.intent === 'price' || q.intent === 'compare' || q.soon === 'compare2') t = t.replace(/\b(boros|hemat|daripada|naik|turun|naiknya|turunnya|kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|mahal|murah|termahal|termurah|persen|berubah|perubahan|harga|harganya|lebih|jadi|berubahnya)\b/g, ' ');
+  const raw = t;
+  if (q.intent === 'price' || q.intent === 'compare' || q.intent === 'shops') t = t.replace(/\b(boros|hemat|daripada|naik|turun|naiknya|turunnya|kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|mahal|murah|termahal|termurah|persen|berubah|perubahan|harga|harganya|lebih|jadi|berubahnya)\b/g, ' ');
   const words = t.replace(/\b(sehari|seminggu|sebulan|harian|mingguan|bulanan|per|kali|biasanya|paling|apa|saja|kapan)\b/g, ' ')
     .split(' ').filter((w) => w && !STOP.has(w) && !OUT_W.test(w) && !IN_W.test(w) && !/^[\d.,]+$/.test(w) && !/^(dan|atau|vs)$/.test(w));
   const verbs = words.filter((w) => VERBS.has(w));
@@ -184,6 +191,9 @@ export function readQuestion(text: string, env: Env): Read {
     else if (q.spans.length || q.flow || q.wallets.length || q.min || q.max) q.intent = q.min || q.max ? 'list' : 'sum';
   }
   if ((q.min || q.max) && (q.intent === 'sum' || q.intent === 'profile') && !/\b(berapa|total|jumlah)\b/.test(s)) q.intent = 'list';
+
+  // ---- shops, sellers or services side by side
+  if (q.intent === 'shops') readSides(q, r, raw, env.lex);
 
   // ---- how sure
   let c = q.intent === 'unknown' ? 0.1 : 0.6;

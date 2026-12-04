@@ -154,7 +154,7 @@ export function change(from: number, to: number): { dir: 'naik' | 'turun' | 'sam
   const p = (d / from) * 100, up = d > 0;
   return { dir: up ? 'naik' : 'turun', txt: `${up ? 'naik' : 'turun'} ${rs(Math.abs(d))} (${up ? '+' : '−'}${pct(p)}%)`, big: `${up ? '+' : '−'}${pct(p)}%`, tone: up ? 'up' : 'down', p };
 }
-function rowOf(e: Entry, today: string): Row {
+export function rowOf(e: Entry, today: string): Row {
   const t = e.h.t;
   const sub = [short(e.date, today), e.per !== null ? perTxt(e) + (e.qty && (e.qty.base !== 'n' || e.qty.n !== 1) ? ` · ${e.qty.said}` : '') : 'jumlah tidak dicatat', e.split ? 'harga penuh, bayar bersama' : ''].filter(Boolean).join(' · ');
   return { id: t.id, rcpt: e.h.rcpt, date: e.date, title: e.raw || e.name, sub, amt: e.paid, type: t.type, book: t.book || 'pribadi', cat: t.cat || undefined };

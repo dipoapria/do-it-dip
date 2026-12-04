@@ -92,7 +92,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : '';
+  const chart = a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.bars ? barsHTML(a.bars) : '';
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -167,6 +167,16 @@ function chart2Tap(rect) {
   const i = Number(rect.dataset.i), x = Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2;
   const g = box.querySelector('.dw-c2-guide'); if (g) { g.setAttribute('x1', x.toFixed(1)); g.setAttribute('x2', x.toFixed(1)); }
   box.querySelector('.dw-ch-cap').innerHTML = c2Cap(c, i);
+}
+
+/* ---------------- side by side: one bar per shop / seller, the cheaper one green ---------------- */
+function barsHTML(b) {
+  const items = b.items || [];
+  if (items.length < 2) return '';
+  const hi = Math.max(1, ...items.map((i) => i.v)), plain = !items.some((i) => i.best);
+  const head = b.unit === 'total 3 bulan' ? 'Total belanja 3 bulan terakhir' : /^sekali/.test(b.unit) ? `Rata-rata ${b.unit}` : b.unit ? `Harga terakhir per ${b.unit}` : 'Harga terakhir';
+  return `<div class="dw-bars${plain ? ' dw-plain' : ''}"><div class="dw-bars-u">${esc(head)}</div>${items.map((it, i) => `<div class="dw-bar${it.best ? ' dw-bar-best' : ''}" style="--w:${Math.max(4, Math.round((it.v / hi) * 100))}%;--i:${i}">
+    <span class="dw-bar-l"><span>${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><span class="dw-bar-t"><i></i></span><b class="m">${esc(rs(it.v))}</b></div>`).join('')}</div>`;
 }
 function chartTap(g) {
   const box = g.closest('.dw-chart'); if (!box) return;

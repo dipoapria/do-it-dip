@@ -198,7 +198,7 @@ test('talk: nickname, hello, thanks, help, and questions for later stages', () =
   assert.equal(A('kamu bisa apa').read.q.intent, 'help');
   assert.equal(A('harga bakso pak budi naik berapa dibanding 3 bulan lalu').read.q.price, 'compare');
   assert.equal(A('bulan ini lebih boros dari bulan lalu?').read.q.intent, 'compare');
-  assert.equal(A('telur lebih murah di indomaret atau alfamart').answer.kind, 'soon');
+  assert.equal(A('telur lebih murah di indomaret atau alfamart').read.q.intent, 'shops');
   assert.equal(A('kenapa bulan ini boros').read.q.intent, 'compare');
   assert.equal(A('tips hemat').answer.kind, 'soon');
 });
