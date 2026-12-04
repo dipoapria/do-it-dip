@@ -116,6 +116,36 @@
 .dw-c2-db{fill:var(--surface);stroke:var(--ink-3);stroke-width:2}
 .dw-c2-hit{fill:transparent;cursor:pointer}
 .dw-c2-lg text{font:700 10.5px var(--f-body);fill:var(--ink-2)}
+/* runway: the balance line to payday, its dots, and the statement */
+.dw-pj.dw-tone-good .dw-ch-line{stroke:var(--in)}
+.dw-pj.dw-tone-good .dw-ch-area{fill:color-mix(in srgb,var(--in) 11%,transparent)}
+.dw-pj.dw-tone-flat .dw-ch-line{stroke:var(--sun)}
+.dw-pj.dw-tone-flat .dw-ch-area{fill:color-mix(in srgb,var(--sun) 12%,transparent)}
+.dw-pj.dw-tone-bad .dw-ch-line{stroke:var(--out)}
+.dw-pj.dw-tone-bad .dw-ch-area{fill:color-mix(in srgb,var(--out) 10%,transparent)}
+.dw-pj-zero{stroke:var(--out);stroke-width:1;stroke-dasharray:3 3;opacity:.8}
+.dw-pj-zl{font:700 9.5px var(--f-body);fill:var(--out)}
+.dw-pj-mk{fill:var(--surface);stroke-width:2}
+.dw-pj-out{stroke:var(--out)}
+.dw-pj-in{stroke:var(--in)}
+.dw-pj-end{fill:var(--brand)}
+.dw-pj.dw-tone-good .dw-pj-end{fill:var(--in)}
+.dw-pj.dw-tone-flat .dw-pj-end{fill:var(--sun)}
+.dw-pj.dw-tone-bad .dw-pj-end{fill:var(--out)}
+.dw-ch-cap .dw-neg{color:var(--out)}
+.dw-ldg{display:flex;flex-direction:column;margin:10px 0 0;padding:4px 12px;border-radius:14px;background:var(--surface-2)}
+.dw-ldg-r{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed color-mix(in srgb,var(--ink-3) 30%,transparent)}
+.dw-ldg-r:first-child{border-top:0}
+.dw-ldg-l{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.dw-ldg-l b{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw-ldg-l small{font-size:10.5px;color:var(--ink-3);font-weight:600}
+.dw-ldg-r em{font-style:normal;font-weight:800;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dw-ldg-out em{color:var(--ink-2)}
+.dw-ldg-in em{color:var(--in)}
+.dw-ldg-end{border-top:1.5px solid color-mix(in srgb,var(--ink-3) 45%,transparent)}
+.dw-ldg-end b,.dw-ldg-end em{font-size:13.5px;font-weight:800}
+.dw-ldg em.dw-neg{color:var(--out)}
+.dw-bot.dw-new .dw-ldg-r{animation:dwRise .45s var(--out-expo) calc(.1s + var(--i) * .04s) both}
 /* wallets: coloured rows with the balance */
 .dw-wals{display:flex;flex-direction:column;margin:10px -6px 0}
 .dw-wal{width:100%;display:flex;align-items:center;gap:10px;padding:9px 6px;border-radius:14px;text-align:left;transition:background .15s,transform .2s var(--spring)}
@@ -230,6 +260,6 @@
   .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
   .dw-face .dw-eyes,.dw-typing .dw-card i{animation:none}
   .dw-bot.dw-new .dw-ch-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
-  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i{animation:none}
+  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i,.dw-bot.dw-new .dw-ldg-r{animation:none}
   .dw-fab{transition:opacity .2s}
 }

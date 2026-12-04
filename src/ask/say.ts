@@ -15,10 +15,12 @@ import { patternAnswer } from './pattern.ts';
 import { walletAnswer } from './wallets.ts';
 import { investAnswer } from './assets.ts';
 import { planAnswer } from './plans.ts';
+import { runwayAnswer } from './runway.ts';
 import { catOfPhrase, describe, inNotes, type Taught } from './teach.ts';
 import type { Asset } from '../invest.ts';
 import type { Debt, Goal } from '../plan.ts';
 import type { Wallet } from '../model.ts';
+import type { Rule } from '../recurring.ts';
 
 export interface Row { id: string; rcpt?: string; date: string; title: string; sub: string; amt: number; type: Tx['type']; book: string; cat?: string }
 export interface Answer {
@@ -38,6 +40,10 @@ export interface Answer {
   chart2?: { a: { label: string; v: number[] }; b: { label: string; v: number[] }; at: number; unit: 'hari' | 'bulan'; from: [string, string] };
   /** Price per unit over time (a line with dots); k marks the two purchases compared. */
   chart?: { unit: string; pts: { d: string; v: number; id: string; k?: 'base' | 'cur' }[] };
+  /** The balance day by day from now (pts[0]) to the end of the window, with the bills and income marked. */
+  proj?: { pts: number[]; from: string; end: string; endLabel: string; marks: { i: number; label: string; kind: 'in' | 'out' }[] };
+  /** Money now, what goes out and comes in, and what is left (a small statement). */
+  ledger?: { label: string; sub?: string; v: number; kind: 'start' | 'out' | 'in' | 'end' }[];
   rows?: Row[]; more?: number;
   /** How it was counted. */
   how?: string[];
@@ -55,6 +61,8 @@ export interface Answer {
   choose?: { label: string; ask: string; tm: 'use' | 'own' }[];
   /** The question as asked and its subject words (for "Bukan ini maksudku"). */
   asked?: string; said?: string;
+  /** A payday the person said (to remember), and the question to ask again once it is known. */
+  payDay?: number; payAsk?: string;
 }
 export interface SayEnv {
   today: string; lex: Lex; nick: string;
@@ -70,6 +78,8 @@ export interface SayEnv {
   budgets?: Record<string, number>; goals?: Goal[];
   /** Words taught to Dwit. */
   taught?: Taught[];
+  /** For runway questions: the recurring schedules, and the payday the person said (0 = none). */
+  rules?: Rule[]; payDay?: number;
 }
 
 const EMO: [RegExp, string][] = [
@@ -178,6 +188,7 @@ export function say(r: Read, env: SayEnv): Answer {
         : { kind: 'chat', text: 'Belum ada yang kamu ajarkan. Coba ketik misalnya “kopken artinya kopi kenangan”, “warung bu sri itu makan”, atau “minimarket = indomaret, alfamart”.' };
     }
   }
+  if (q.intent === 'runway') return runwayAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0 });
   if (q.intent === 'plan') return planAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), budgets: env.budgets || {}, goals: env.goals || [], debts: env.debts || [] });
   if (q.intent === 'invest') return investAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), assets: env.assets || [], debts: env.debts || [], wallets: env.walletsFull || [] });
   if (q.intent === 'wallet') return walletAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], book: q.book, recon: env.recon || {}, reconLog: env.reconLog || [] });

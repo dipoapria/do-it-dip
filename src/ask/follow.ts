@@ -54,6 +54,16 @@ export function followUp(raw: string, r: Read, prev: Read | null, lex: Lex): str
   if (['hello', 'thanks', 'help', 'who', 'nick'].includes(r.q.intent)) return null;
   const n = r.norm, all = words(n);
   if (!all.length || all.length > 7) return null;
+  // after a money question: "kalau sampai akhir bulan?", "kalau tanggal 20?", "kalau beli tas 300rb?", "kalau 2jt?"
+  if (prev.q.intent === 'runway' && r.q.intent !== 'runway') {
+    const tgt = n.match(/\b(akhir bulan|gajian|(?:tanggal|tgl) ?\d{1,2})\b/);
+    if (tgt && all.length <= 5 && prev.q.rmode !== 'afford' && prev.q.rmode !== 'credit') return `${prev.q.rmode === 'perday' ? 'sehari boleh habis berapa' : 'cukup nggak'} sampai ${tgt[1]}`;
+    if (prev.q.rmode === 'afford' && /\b(beli|ambil|bayar|checkout|order|pesan)\b/.test(n) && /\d/.test(n)) return `${core(n)} masih aman nggak`;
+    if ((prev.q.rmode === 'afford' || prev.q.rmode === 'credit') && /^(kalau |kalo |klo |gimana kalau |bagaimana kalau )?(rp ?)?[\d.,]+ ?(rb|ribu|k|jt|juta)?( aja| saja)?$/.test(n)) {
+      const m = prev.norm.match(/(?:rp\.?\s*)?\d+(?:[.,]\d+)*\s*(?:ribu|rb|k|juta|jt)?(?![a-z0-9])/);
+      if (m) return prev.norm.replace(m[0], n.replace(/^(kalau |kalo |klo |gimana kalau |bagaimana kalau )/, '').replace(/( aja| saja)$/, ''));
+    }
+  }
   const q = r.q, marker = LEAD.test(n), asked = /\?\s*$/.test(raw);
   const strong = !!r.cued && !onlySoft(r);
   const subj = prev.subj || [];

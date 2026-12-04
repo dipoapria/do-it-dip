@@ -3,6 +3,7 @@
 import type { Tx, Wallet } from '../model.ts';
 import type { Asset } from '../invest.ts';
 import type { Debt, Goal } from '../plan.ts';
+import type { Rule } from '../recurring.ts';
 import { buildLex, type Lex } from './lexicon.ts';
 import { readQuestion, type Read } from './parse.ts';
 import { say, starters, type Answer, type SayEnv } from './say.ts';
@@ -25,6 +26,7 @@ export interface AskEnv {
   reconLog?: { at: number; wallet: string; app: number; real: number; gap: number; kind: string }[];
   assets?: Asset[]; debts?: Debt[]; goals?: Goal[]; budgets?: Record<string, number>;
   taught?: Taught[];
+  rules?: Rule[]; payDay?: number;
 }
 
 /** The index of the records (rebuild when the records change). */

@@ -5,9 +5,10 @@ import { readTime, type Span, type TimeCtx } from './when.ts';
 import { resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
 import { applyTaught, asksTaughtList, readForget, readTeach, type Taught } from './teach.ts';
+import { readRunway } from './runread.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'teach' | 'forget' | 'taught'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'runway' | 'teach' | 'forget' | 'taught'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -48,6 +49,10 @@ export interface Query {
   pmode?: 'budget' | 'budgets' | 'goal' | 'debt' | 'dsr';
   /** Teaching: what is taught ("kopken artinya kopi kenangan"), or the word to forget. */
   teach?: Omit<Taught, 'at'>; forget?: string;
+  /** Runway: enough until payday / a date, how many days the money lasts, safe per day, a purchase, a new instalment,
+   *  when payday is, a payday said; the end said (end of the month or a day), the price, what it is, the months. */
+  rmode?: 'payday' | 'until' | 'days' | 'perday' | 'afford' | 'credit' | 'when' | 'setpay';
+  until?: 'eom' | number; cost?: number; costWhat?: string; tenor?: number; payDay?: number;
 }
 export interface Read {
   q: Query;
@@ -106,6 +111,10 @@ export function readQuestion(text: string, env: Env): Read {
   if (bm) { const b = BOOK_NAMES[bm[1]]; q.book = env.books.includes(b) ? b : b; t = cut(t, bm); }
   const ba = t.match(/\b(?:di |dari )?(?:semua|seluruh) buku\b/);
   if (ba) { q.book = 'all'; t = cut(t, ba); }
+
+  // ---- runway: "cukup nggak sampai gajian?", "kalau beli sepatu 500rb masih aman?", "kapan gajian?", "gajianku tanggal 28"
+  const rw = readRunway(n);
+  if (rw) { q.intent = 'runway'; Object.assign(q, rw); r.conf = 0.9; r.cued = true; return r; }
 
   // ---- periods
   const tm = readTime(t.trim(), env);
@@ -190,7 +199,7 @@ export function readQuestion(text: string, env: Env): Read {
   if (wm) { q.intent = 'wallet'; q.wmode = wm; q.wlast = /\b(kapan|terakhir)\b/.test(n); }
   else if (im) { q.intent = 'invest'; q.imode = im; }
   else if (pm) { q.intent = 'plan'; q.pmode = pm; }
-  else if (runwayW) { q.intent = 'soon'; q.soon = 'runway'; }
+  else if (runwayW) { q.intent = 'runway'; q.rmode = 'payday'; }
   else if (patW && !/\b(tren|trend|grafik|perkembangan)\b/.test(n)) {
     q.intent = 'pattern';
     q.pattern = /\bgajian\b/.test(n) ? 'payday' : /\b(jam berapa|jam|pagi|siang|sore|malam)\b/.test(n) && !/\bhari apa\b/.test(n) ? 'tod' : /\b(tanggal berapa|awal|tengah|pertengahan|akhir) ?(bulan)?\b/.test(n) && !/\b(hari apa|akhir pekan)\b/.test(n) ? 'month' : 'weekday';

@@ -52,7 +52,8 @@ test('admin fees with the route that cost the most; transfers between own wallet
 
 test('the balance check, and what waits for later', () => {
   assert.match(A('kapan terakhir cocokkan saldo').text, /^Terakhir cocokkan saldo: GoPay 1 Des \(pas\), BSB 20 Nov \(selisih −12,5rb\)\. Belum pernah: Tunai, OVO\./);
-  assert.equal(A('uangku cukup nggak sampai gajian').kind, 'soon');
+  // "cukup sampai gajian" is answered since stage 5a (tests/dwit-runway.test.ts)
+  assert.equal(Q('uangku cukup nggak sampai gajian').intent, 'runway');
   // spending with a wallet is still the spending answer
   assert.equal(Q('habis berapa pakai gopay bulan lalu').intent, 'sum');
 });

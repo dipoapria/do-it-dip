@@ -121,13 +121,15 @@ export interface Settings {
    *  already asked for a nickname (these three stay on this device). */
   dwNick: string;
   /** What the person taught Dwit (synced): another word, a category, or a group; corrections are saved here too. */
+  /** The payday the person told Dwit (synced): 1–31, 31 = the end of the month; 0 = not said. */
+  dwPayday: number;
   dwTaught: { word: string; kind: 'alias' | 'cat' | 'group'; to: string[]; cat?: string; sub?: string; src?: 'ajar' | 'koreksi'; learned?: boolean; at: number }[];
   dwCompact: boolean;
   dwPos: { s: 'l' | 'r'; y: number } | null;
   dwAsked: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwTaught: [], dwCompact: false, dwPos: null, dwAsked: false };
+export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwTaught: [], dwPayday: 0, dwCompact: false, dwPos: null, dwAsked: false };
 
 import { DICT, DICT_INCOME } from './dict.ts';
 

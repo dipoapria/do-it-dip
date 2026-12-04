@@ -38,6 +38,7 @@ function env() {
     wallet: (id) => api.walletName(id), bookName: (id) => (BOOKS[id] || { n: id }).n,
     taught: s.dwTaught || [], walletsFull: store.data.wallets, recon: s.recon || {}, reconLog: s.reconLog || [], assets: store.data.assets || [], debts: store.data.debts || [], goals: store.data.goals || [],
     budgets: (api.curBook() === 'pribadi' ? s.budgets : s.bookBudgets?.[api.curBook()]) || {},
+    rules: store.data.rules || [], payDay: s.dwPayday || 0,
   };
 }
 function hist() {
@@ -95,7 +96,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress);
+  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -177,6 +178,48 @@ function chart2Tap(rect) {
   box.querySelector('.dw-ch-cap').innerHTML = c2Cap(c, i);
 }
 
+/* ---------------- runway: the balance day by day to payday (bills and income as dots), tap a day ---------------- */
+// estimates are shown rounded like Dwit says them (10rb steps under 1jt, 50rb above); the money now is exact
+const rough = (n) => { const a = Math.abs(n), s = a < 100_000 ? 1000 : a < 1_000_000 ? 10_000 : 50_000; return Math.sign(n) * Math.round(a / s) * s; };
+const isoAdd = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+function projCap(c, i) {
+  const v = i ? rough(c.pts[i]) : c.pts[i], d = i ? isoAdd(c.from, i - 1) : c.from, mk = (c.marks || []).filter((m) => m.i === i).map((m) => m.label);
+  const dl = dayLbl(Date.parse(d + 'T12:00:00'));
+  return `${i ? esc(dl === 'Hari ini' ? 'Akhir hari ini' : dl) : 'Sekarang'}${mk.length ? ` · ${esc(mk.join(', '))}` : ''} · <b class="m${v < 0 ? ' dw-neg' : ''}">${esc(rs(v))}</b>`;
+}
+function projHTML(c, tone) {
+  const v = c.pts || [], n = v.length;
+  if (n < 2) return '';
+  const W = 300, H = 132, L = 14, R = 14, T = 26, B = 22, f = (x) => x.toFixed(1);
+  const lo = Math.min(0, ...v), hi = Math.max(1, ...v), X = (i) => L + (W - L - R) * (i / (n - 1)), Y = (y) => T + (H - B - T) * (1 - (y - lo) / (hi - lo || 1));
+  const line = v.map((y, i) => `${i ? 'L' : 'M'}${f(X(i))} ${f(Y(y))}`).join(' '), base = f(Y(Math.max(lo, 0)));
+  const area = `${line} L${f(X(n - 1))} ${base} L${f(X(0))} ${base} Z`, step = (W - L - R) / (n - 1);
+  const zero = lo < 0 ? `<line class="dw-pj-zero" x1="${L}" y1="${f(Y(0))}" x2="${W - R}" y2="${f(Y(0))}"/><text class="dw-pj-zl" x="${L}" y="${f(Y(0) - 4)}">0</text>` : '';
+  const marks = (c.marks || []).filter((m) => m.i < n).map((m) => `<circle class="dw-pj-mk dw-pj-${m.kind}" cx="${f(X(m.i))}" cy="${f(Y(v[m.i]))}" r="3.6"/>`).join('');
+  const hits = v.map((_, i) => `<rect class="dw-c2-hit" data-dw="pj" data-i="${i}" x="${f(X(i) - step / 2)}" y="0" width="${f(step)}" height="${H}"/>`).join('');
+  const lbl = (i, anchor) => `<text class="dw-ch-v m" x="${f(X(i))}" y="${f(Y(v[i]) - 9)}" text-anchor="${anchor}">${esc(rs(i ? rough(v[i]) : v[i]))}</text>`;
+  const right = c.endLabel === 'saat gajian' ? `${dShort(c.end)} · gajian` : `${dShort(isoAdd(c.from, n - 2))}`;
+  const axis = `<text class="dw-ch-d" x="${L}" y="${H - 6}" text-anchor="start">Hari ini</text><text class="dw-ch-d" x="${W - R}" y="${H - 6}" text-anchor="end">${esc(right)}</text>`;
+  return `<div class="dw-chart dw-pj dw-tone-${tone || 'flat'}" data-c="${esc(JSON.stringify(c))}">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Perkiraan saldo dari hari ini sampai ${esc(right)}: ${esc(rs(v[0]))} menjadi sekitar ${esc(rs(rough(v[n - 1])))}">
+      <path class="dw-ch-area" d="${area}"/>${zero}<path class="dw-ch-line" pathLength="1" d="${line}"/>${marks}
+      <line class="dw-c2-guide" x1="${f(X(n - 1))}" y1="${T - 8}" x2="${f(X(n - 1))}" y2="${H - B}"/><circle class="dw-pj-end" cx="${f(X(n - 1))}" cy="${f(Y(v[n - 1]))}" r="4.6"/>
+      ${lbl(0, 'start')}${lbl(n - 1, 'end')}${axis}${hits}</svg>
+    <div class="dw-ch-cap">Ketuk grafik untuk lihat perkiraan saldo per hari</div></div>`;
+}
+function projTap(rect) {
+  const box = rect.closest('.dw-pj'); if (!box) return;
+  let c; try { c = JSON.parse(box.dataset.c || '{}'); } catch { return; }
+  const i = Number(rect.dataset.i), x = Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2;
+  const g = box.querySelector('.dw-c2-guide'); if (g) { g.setAttribute('x1', x.toFixed(1)); g.setAttribute('x2', x.toFixed(1)); }
+  box.querySelector('.dw-ch-cap').innerHTML = projCap(c, i);
+}
+/* the small statement under it: money now, what goes out and comes in, what is left */
+function ledgerHTML(ls) {
+  if (!ls?.length) return '';
+  return `<div class="dw-ldg">${ls.map((l, i) => `<div class="dw-ldg-r dw-ldg-${l.kind}" style="--i:${i}"><span class="dw-ldg-l"><b>${esc(l.label)}</b>${l.sub ? `<small>${esc(l.sub)}</small>` : ''}</span><em class="m${l.v < 0 && l.kind !== 'out' ? ' dw-neg' : ''}">${l.v < 0 ? '−' : l.kind === 'in' ? '+' : ''}${esc(rs(Math.abs(l.v)))}</em></div>`).join('')}</div>`;
+}
+
 /* ---------------- side by side: one bar per shop / seller, the cheaper one green ---------------- */
 
 /* ---------------- wallets: coloured rows with the balance, tap to open the wallet ---------------- */
@@ -250,6 +293,9 @@ function answerFor(text, tm) {
   if (r.answer.forget) { const e = removeTaught(r.answer.forget); if (e) api.toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); }
   if (!['chat', 'unknown', 'soon'].includes(r.answer.kind)) D.ctx = { read: r.read, at: Date.now() };
   if (r.answer.nick) { setNick(r.answer.nick); return r.answer; }
+  // payday: Dwit asked for it (remember the question), or it was said (save it; the question is asked again after)
+  if (r.answer.payAsk) D.payWait = r.answer.payAsk;
+  if (r.answer.payDay) { store.setSetting('dwPayday', r.answer.payDay); if (D.payWait) r.answer.next = undefined; }
   if (D.wantNick && looksLikeName(text, r)) {
     const n = cleanName(text);
     if (n) { setNick(n); return { kind: 'chat', text: pickOne([`Siap, ${n}! Mulai sekarang aku panggil gitu ya 😄 Mau cek apa dulu?`, `Oke ${n}, noted! Mau tanya apa nih?`, `Halo ${n}! Salam kenal. Coba tanya sesuatu soal catatanmu:`]), next: firstQuestions(env(), 3) }; }
@@ -284,6 +330,7 @@ function send(text, label, opt = {}) {
     body.insertAdjacentHTML('beforeend', botHTML(a, true)); api.icons();
     remember(shown, a); syncInput(); scrollToLast();
     if (fix) { D.fix = null; if (D.last && !['chat', 'unknown', 'soon'].includes(a.kind)) offerRemember(fix.said, D.last, shown); }
+    if (a.payDay && D.payWait) { const again = D.payWait; D.payWait = null; setTimeout(() => send(again), reduced() ? 0 : 500); }
   }, reduced() ? 0 : 380 + Math.min(480, text.length * 9));
 }
 
@@ -478,6 +525,7 @@ export function initDwit(a: Api) {
       case 'pt': chartTap(b); break;
       case 'edit': input.value = d.q || ''; syncInput(); input.focus(); break;
       case 'c2': chart2Tap(b); break;
+      case 'pj': projTap(b); break;
       case 'det': { const open = b.classList.toggle('dw-on'); b.setAttribute('aria-expanded', String(open)); b.nextElementSibling?.classList.toggle('dw-show', open); break; }
       case 'wal': dwitClose(); api.openWallet?.(d.id); break;
       case 'asset': dwitClose(); api.openAsset?.(d.id); break;
