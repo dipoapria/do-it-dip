@@ -6,6 +6,7 @@ import { norm, parseMoney, rs, dist } from '../src/ask/text.ts';
 import { readTime } from '../src/ask/when.ts';
 import { ask, firstQuestions, makeLex } from '../src/ask/index.ts';
 import { prevOf, windows } from '../src/ask/period.ts';
+import { rankPeriod } from '../src/ask/rank.ts';
 import { TODAY, TXS, WALLETS } from './fixtures/ask-data.ts';
 
 const lex = makeLex(TXS, WALLETS);
@@ -253,4 +254,45 @@ test('two finished months, weeks, one category, income', () => {
   assert.match(i, /Gaji biasanya masuk tanggal 25, jadi belum kelihatan\. November penuh: 8,02jt/);
   assert.match(A('pemasukan bulan lalu vs oktober').answer.text, /hampir sama \(naik 15rb, \+0,2%\)/);
   assert.doesNotMatch(A('jajan minggu ini vs minggu lalu').answer.text, /penuh: Rp0/);
+});
+
+test('rankings: most spent by category (fixed costs named apart), biggest transactions, most often', () => {
+  assert.equal(rankPeriod(A('paling boros buat apa').read.q, TODAY).span.label, '30 hari terakhir');   // the month is 3 days old
+  const r = A('paling boros buat apa').answer;
+  assert.match(r.text, /^30 hari terakhir paling banyak buat Belanja: 3,56jt \(80%\)/);
+  assert.match(r.text, /Pengeluaran tetap \(sewa kos, 1,5jt\) nggak ikut peringkat\. Bulan ini baru 3 hari, jadi aku pakai 30 hari terakhir\./);
+  assert.equal(r.bars?.items[0].hot, true);
+  for (const q of ['bulan lalu paling boros buat apa', 'pengeluaran terbesar bulan lalu buat apa', 'bulan kemarin paling boros di mana', 'ranking pengeluaran bulan lalu']) {
+    const t = A(q).answer.text;
+    assert.equal(A(q).read.q.intent, 'rank', q);
+    assert.match(t, /ulan lalu paling banyak buat Belanja: 3,56jt \(77%\)\. Lalu Transportasi 733rb \(16%\)/, q);
+    assert.match(t, /Di Belanja paling besar “beli hp baru” 3,5jt; di Transportasi paling besar “servis motor” 450rb/, q);
+  }
+  assert.equal(A('top 3 pengeluaran bulan lalu').answer.bars?.items.length, 3);
+  assert.match(A('transaksi paling besar bulan lalu').answer.text, /“beli hp baru” 3,5jt \(5 Nov\), “sewa kos” 1,5jt \(1 Nov\), “servis motor” 450rb/);
+  assert.equal(A('transaksi paling mahal').read.q.rank, 'tx');
+  assert.match(A('paling sering beli apa bulan lalu').answer.text, /Kopi & minuman 5x \(total 75rb\)\. Lalu Ojek online 4x/);
+  assert.match(A('makan bulan lalu paling banyak buat apa').answer.text, /buat Kopi & minuman: 75rb \(39%\)/);
+  assert.match(A('pemasukan terbesar dari mana bulan lalu').answer.text, /dari Gaji: 8jt/);
+});
+
+test('patterns: weekday, part of the month, around payday, time noted', () => {
+  const w = A('hari apa paling boros');
+  assert.equal(w.read.q.pattern, 'weekday');
+  assert.match(w.answer.text, /3 bulan terakhir, kamu paling boros hari Selasa: rata-rata 19,08rb sehari/);
+  assert.match(w.answer.text, /Nggak ikut: sewa kos \(pengeluaran tetap\), “servis motor” 450rb \(sekali besar\), “beli hp baru” 3,5jt \(sekali besar\)/);
+  assert.deepEqual(w.answer.bars?.items.map((b) => b.label), ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']);
+  assert.match(A('weekend lebih boros nggak').answer.text, /akhir pekan rata-rata 11,27rb sehari, hari kerja 10,53rb — mirip/);
+  assert.match(A('awal atau akhir bulan paling boros').answer.text, /paling boros di awal bulan \(tgl 1–10\): rata-rata 18,23rb sehari\. Tengah bulan 8,83rb, akhir bulan 5,1rb/);
+  const g = A('habis gajian langsung boros?');
+  assert.equal(g.read.q.pattern, 'payday');
+  assert.match(g.answer.text, /^Seminggu setelah gajian pengeluaran rata-rata 32rb, seminggu sebelumnya 57rb — habis gajian malah lebih hemat 25rb \(−44%\)\. Dari 3 kali gajian \(25 Sep, 25 Okt, 25 Nov\)/);
+  const j = A('jam berapa paling sering ngopi');
+  assert.equal(j.read.q.pattern, 'tod');
+  assert.match(j.answer.text, /ngopi paling sering siang: 8x dari 9.*Ini jam kamu mencatat, bukan jam beli/);
+  assert.match(A('kopi paling sering hari apa').answer.text, /3 bulan terakhir, kopi paling sering hari Kamis: 4x/);
+  // not patterns
+  assert.equal(A('sejak gajian habis berapa').read.q.intent, 'sum');
+  assert.equal(A('lebih boros bulan ini atau bulan lalu').read.q.intent, 'compare');
+  assert.equal(A('kenapa bulan lalu boros').read.q.intent, 'compare');
 });

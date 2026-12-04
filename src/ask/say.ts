@@ -10,6 +10,8 @@ import { byCat, periodOf, select, total, within, type Hit, type Period } from '.
 import { priceAnswer } from './price.ts';
 import { compareAnswer } from './period.ts';
 import { shopsAnswer, shopsRank } from './shops.ts';
+import { rankAnswer } from './rank.ts';
+import { patternAnswer } from './pattern.ts';
 
 export interface Row { id: string; rcpt?: string; date: string; title: string; sub: string; amt: number; type: Tx['type']; book: string; cat?: string }
 export interface Answer {
@@ -19,7 +21,7 @@ export interface Answer {
   big?: string; bigSub?: string; tone?: 'out' | 'in' | 'flat' | 'up' | 'down' | 'good' | 'bad';
   /** Two running totals (this period and the one compared), per day or per month; `at` = the same day in both. */
   /** Side by side: one bar per shop / seller (the cheaper one marked). */
-  bars?: { unit: string; items: { label: string; v: number; sub?: string; best?: boolean }[] };
+  bars?: { unit: string; title?: string; items: { label: string; v: number; sub?: string; best?: boolean; hot?: boolean }[] };
   chart2?: { a: { label: string; v: number[] }; b: { label: string; v: number[] }; at: number; unit: 'hari' | 'bulan'; from: [string, string] };
   /** Price per unit over time (a line with dots); k marks the two purchases compared. */
   chart?: { unit: string; pts: { d: string; v: number; id: string; k?: 'base' | 'cur' }[] };
@@ -130,6 +132,11 @@ export function say(r: Read, env: SayEnv): Answer {
   if (q.intent === 'unknown' || (r.conf < 0.3 && !q.units.length)) return unknown(r, env);
   const all = select(q, env.lex);
   if (q.units.length && !all.length) return none(q, r, env);
+  if (q.intent === 'rank') {
+    const isIn = q.flow === 'in' || q.units.some((u) => u.k !== 'w' && !!CATS[u.cat]?.inc);
+    return rankAnswer(r, env.lex, all, { Hey, em, today: env.today, howBase: [lookedIn(q), scope(q, env), notes || ''].filter(Boolean), subj: subj || (isIn ? 'pemasukan' : 'pengeluaran'), isIn, rows: (hs, n) => rows(hs, env, n) });
+  }
+  if (q.intent === 'pattern') return patternAnswer(r, env.lex, { Hey, em, today: env.today, howBase: [lookedIn(q), scope(q, env), notes || ''].filter(Boolean), subj: subj || 'pengeluaran' });
   if (q.intent === 'compare') {
     const isIn = q.flow === 'in' || q.units.some((u) => u.k !== 'w' && !!CATS[u.cat]?.inc);
     return compareAnswer(r, all, { Hey, em, subj: subj || (isIn ? 'pemasukan' : 'pengeluaran'), howBase: [lookedIn(q), scope(q, env), notes || ''].filter(Boolean), today: env.today, isIn, rows: (hs, n) => rows(hs, env, n) });

@@ -174,9 +174,10 @@ function barsHTML(b) {
   const items = b.items || [];
   if (items.length < 2) return '';
   const hi = Math.max(1, ...items.map((i) => i.v)), plain = !items.some((i) => i.best);
-  const head = b.unit === 'total 3 bulan' ? 'Total belanja 3 bulan terakhir' : /^sekali/.test(b.unit) ? `Rata-rata ${b.unit}` : b.unit ? `Harga terakhir per ${b.unit}` : 'Harga terakhir';
-  return `<div class="dw-bars${plain ? ' dw-plain' : ''}"><div class="dw-bars-u">${esc(head)}</div>${items.map((it, i) => `<div class="dw-bar${it.best ? ' dw-bar-best' : ''}" style="--w:${Math.max(4, Math.round((it.v / hi) * 100))}%;--i:${i}">
-    <span class="dw-bar-l"><span>${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><span class="dw-bar-t"><i></i></span><b class="m">${esc(rs(it.v))}</b></div>`).join('')}</div>`;
+  const head = b.title || (b.unit === 'total 3 bulan' ? 'Total belanja 3 bulan terakhir' : /^sekali/.test(b.unit) ? `Rata-rata ${b.unit}` : b.unit ? `Harga terakhir per ${b.unit}` : 'Harga terakhir');
+  const val = (v) => (b.unit === 'kali' ? `${v}x` : rs(v));
+  return `<div class="dw-bars${plain ? ' dw-plain' : ''}"><div class="dw-bars-u">${esc(head)}</div>${items.map((it, i) => `<div class="dw-bar${it.best ? ' dw-bar-best' : ''}${it.hot ? ' dw-bar-hot' : ''}" style="--w:${Math.max(4, Math.round((it.v / hi) * 100))}%;--i:${i}">
+    <span class="dw-bar-l"><span>${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span><span class="dw-bar-t"><i></i></span><b class="${b.unit === 'kali' ? '' : 'm'}">${esc(val(it.v))}</b></div>`).join('')}</div>`;
 }
 function chartTap(g) {
   const box = g.closest('.dw-chart'); if (!box) return;

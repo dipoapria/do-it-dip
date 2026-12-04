@@ -122,6 +122,6 @@ test('prices of things never noted are not guessed from the subcategory', () => 
   // comparisons of spending and of shops come in later parts
   assert.equal(R('pengeluaran bulan ini lebih boros dari bulan lalu?').intent, 'compare');
   assert.equal(R('telur lebih murah di indomaret atau alfamart').intent, 'shops');
-  assert.equal(R('transaksi paling mahal bulan ini').soon, 'rank');
+  assert.equal(R('transaksi paling mahal bulan ini').rank, 'tx');
   assert.equal(R('kapan terakhir naik gojek').intent, 'last');
 });

@@ -6,7 +6,7 @@ import { resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -34,6 +34,10 @@ export interface Query {
   /** Shops, sellers or services compared ("indomaret atau alfamart"), and a destination said once ("ke kantor"). */
   sides?: { label: string; units: Unit[] }[];
   dest?: string;
+  /** Rankings: most spent (by category), biggest transactions, most often; smallest first; how many. */
+  rank?: 'cat' | 'tx' | 'freq'; rankAsc?: boolean; rankN?: number;
+  /** Patterns: weekday, time of day, part of the month, around payday. */
+  pattern?: 'weekday' | 'tod' | 'month' | 'payday';
 }
 export interface Read {
   q: Query;
@@ -112,9 +116,28 @@ export function readQuestion(text: string, env: Env): Read {
   const adviceW = /\b(cara|tips|saran|gimana biar|bagaimana biar|bagaimana supaya|biar|supaya|agar)\b/.test(s);
   const borosW = /\b(boros|hemat)\b/.test(s);
   const twoSpans = q.spans.filter((x) => x.unit !== 'wd' && x.unit !== 'all' && x.unit !== 'now').length >= 2;
+  // "hari apa paling boros?", "jam berapa paling sering jajan?", "awal atau akhir bulan?", "habis gajian langsung boros?"
+  const patW = /\b(hari apa|jam berapa|tanggal berapa|pola|kebiasaan|kebiasaanku)\b/.test(n)
+    || /\b(awal|tengah|pertengahan|akhir) (bulan )?(atau|vs|apa|dan|sama) (awal|tengah|pertengahan|akhir)\b/.test(n)
+    || (/\b(habis|abis|setelah|sesudah|sebelum) gajian\b/.test(n) && /\b(boros|hemat|langsung|biasanya|pola|kebiasaan|lebih)\b/.test(n))
+    || /\b(pagi|siang|sore|malam) (atau|vs) (pagi|siang|sore|malam)\b/.test(n)
+    || (/\b(weekend|akhir pekan|hari kerja|weekday)\b/.test(n) && /\b(boros|hemat|lebih|sering)\b/.test(n));
+  // "paling boros buat apa?", "transaksi paling besar", "paling sering beli apa", "top 10"
+  const rankW = /\b(paling (boros|banyak|besar|sering|jarang|sedikit|kecil)|terboros|terbesar|terbanyak|tersering|terkecil|top \d+|top|ranking|peringkat|urutan)\b/.test(s);
   // "gojek atau grab ke kantor": two named things side by side, even without "lebih murah"
   const bare = !/\b(kapan|berapa|total|habis|cari|tampilkan|terakhir|pertama|rata-rata|kali|apa saja|daftar)\b/.test(s);
-  if (!q.spans.length && (/\b(vs|versus)\b/.test(s) || (/\batau\b/.test(s) && (upDown || cmpW || borosW || /\b(mana|lebih)\b/.test(s) || bare)))) q.intent = 'shops';
+  if (patW && !/\b(tren|trend|grafik|perkembangan)\b/.test(n)) {
+    q.intent = 'pattern';
+    q.pattern = /\bgajian\b/.test(n) ? 'payday' : /\b(jam berapa|jam|pagi|siang|sore|malam)\b/.test(n) && !/\bhari apa\b/.test(n) ? 'tod' : /\b(tanggal berapa|awal|tengah|pertengahan|akhir) ?(bulan)?\b/.test(n) && !/\b(hari apa|akhir pekan)\b/.test(n) ? 'month' : 'weekday';
+  }
+  else if (rankW) {
+    q.intent = 'rank';
+    q.rank = /\b(sering|tersering|jarang)\b/.test(s) ? 'freq' : /\b(transaksi|pembelian|belanjaan)\b/.test(s) ? 'tx' : 'cat';
+    q.rankAsc = /\b(jarang|sedikit|kecil|terkecil)\b/.test(s);
+    const tn = s.match(/\btop (\d+)\b/);
+    q.rankN = tn ? Math.min(50, Number(tn[1])) : /\b(semua|seluruh|semuanya)\b/.test(n) ? 50 : 5;
+  }
+  else if (!q.spans.length && (/\b(vs|versus)\b/.test(s) || (/\batau\b/.test(s) && (upDown || cmpW || borosW || /\b(mana|lebih)\b/.test(s) || bare)))) q.intent = 'shops';
   else if (!priceW && !adviceW && (((upDown || cmpW) && (spendW || twoSpans)) || borosW)) q.intent = 'compare';
   else if (upDown || cmpW) { q.intent = 'price'; q.price = 'compare'; }
   else if (/\b(kenapa|mengapa|kok bisa|penyebab|sebabnya|gimana biar|bagaimana biar|bagaimana supaya|cara hemat|tips|saran|hemat)\b/.test(s)) { q.intent = 'soon'; q.soon = 'why'; }
@@ -153,6 +176,7 @@ export function readQuestion(text: string, env: Env): Read {
 
   // ---- subject: what is left after question words, fillers, flows, periods and filters
   const raw = t;
+  if (q.intent === 'rank' || q.intent === 'pattern') t = t.replace(/\b(paling|boros|banyak|besar|sering|jarang|sedikit|kecil|terboros|terbesar|terbanyak|tersering|terkecil|top|ranking|peringkat|urutan|buat|untuk|hari|jam|tanggal|pola|kebiasaan|kebiasaanku|awal|tengah|pertengahan|akhir|bulan|gajian|habis|abis|setelah|sesudah|sebelum|langsung|pagi|siang|sore|malam|weekend|pekan|kerja|weekday|transaksi|pembelian|belanjaan|semua|seluruh|semuanya|lebih|hemat|dari|mana)\b/g, ' ');
   if (q.intent === 'price' || q.intent === 'compare' || q.intent === 'shops') t = t.replace(/\b(boros|hemat|daripada|naik|turun|naiknya|turunnya|kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|mahal|murah|termahal|termurah|persen|berubah|perubahan|harga|harganya|lebih|jadi|berubahnya)\b/g, ' ');
   const words = t.replace(/\b(sehari|seminggu|sebulan|harian|mingguan|bulanan|per|kali|biasanya|paling|apa|saja|kapan)\b/g, ' ')
     .split(' ').filter((w) => w && !STOP.has(w) && !OUT_W.test(w) && !IN_W.test(w) && !/^[\d.,]+$/.test(w) && !/^(dan|atau|vs)$/.test(w));
@@ -178,7 +202,7 @@ export function readQuestion(text: string, env: Env): Read {
     q.verb = undefined;
     if (!q.units.length) {
       if (q.price === 'compare') q.price = 'risers';
-      else if (q.price === 'cheap' || q.price === 'dear') { q.intent = 'soon'; q.soon = 'rank'; q.price = undefined; }
+      else if (q.price === 'cheap' || q.price === 'dear') { q.intent = 'rank'; q.rank = 'tx'; q.rankAsc = q.price === 'cheap'; q.rankN = 5; q.price = undefined; }
       else { q.intent = 'list'; q.price = undefined; }
     }
   }
