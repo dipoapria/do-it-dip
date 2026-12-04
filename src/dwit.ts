@@ -2,7 +2,7 @@
 // Dwit, the assistant (UI): a floating button that can be dragged to either edge, and a chat screen that opens from
 // it. Every answer is computed on this device by src/ask; this file only draws it. The chat history stays on this
 // device (localStorage, 50 entries); the nickname is a synced setting, the rest are device settings.
-import { ask, catOfPhrase, describe, firstQuestions, makeLex, norm, rs, swapSubject } from './ask/index.ts';
+import { ask, catOfPhrase, describe, firstQuestions, makeLex, norm, rs, swapSubject, worthAt } from './ask/index.ts';
 import { BOOKS, CATS } from './model.ts';
 import { BLN, HARI_P, esc, todayStr } from './format.ts';
 import * as store from './store.ts';
@@ -38,7 +38,7 @@ function env() {
     wallet: (id) => api.walletName(id), bookName: (id) => (BOOKS[id] || { n: id }).n,
     taught: s.dwTaught || [], walletsFull: store.data.wallets, recon: s.recon || {}, reconLog: s.reconLog || [], assets: store.data.assets || [], debts: store.data.debts || [], goals: store.data.goals || [],
     budgets: (api.curBook() === 'pribadi' ? s.budgets : s.bookBudgets?.[api.curBook()]) || {},
-    rules: store.data.rules || [], payDay: s.dwPayday || 0,
+    rules: store.data.rules || [], payDay: s.dwPayday || 0, snaps: s.nwSnap || {},
   };
 }
 function hist() {
@@ -221,7 +221,7 @@ function fallHTML(f) {
   const hi = Math.max(1, f.from.v, f.to.v, ...cs), pc = (x) => (Math.max(0, x) / hi) * 100;
   const row = (lab, a, b, val, cls, i) => `<div class="dw-wf-r ${cls}" role="listitem" style="--l:${pc(Math.min(a, b)).toFixed(2)}%;--w:${Math.max(1.2, Math.abs(pc(b) - pc(a))).toFixed(2)}%;--i:${i}"><span class="dw-wf-l">${esc(lab)}</span><span class="dw-wf-t"><i></i></span><b class="m">${esc(val)}</b></div>`;
   let cur = f.from.v; const rows = [row(f.from.label, 0, f.from.v, rs(f.from.v), 'dw-wf-base', 0)];
-  f.steps.forEach((s, i) => { rows.push(row(s.label, cur, cur + s.v, `${s.v > 0 ? '+' : '−'}${rs(Math.abs(s.v))}`, s.v > 0 ? 'dw-wf-up' : 'dw-wf-dn', i + 1)); cur += s.v; });
+  f.steps.forEach((s, i) => { rows.push(row(s.label, cur, cur + s.v, `${s.v > 0 ? '+' : '−'}${rs(Math.abs(s.v))}`, (s.v > 0) === (f.good === 'up') ? 'dw-wf-dn' : 'dw-wf-up', i + 1)); cur += s.v; });
   rows.push(row(f.to.label, 0, f.to.v, rs(f.to.v), 'dw-wf-now', f.steps.length + 1));
   return `<div class="dw-wf" role="list" aria-label="Dari ${esc(f.from.label)} ${esc(rs(f.from.v))} ke ${esc(f.to.label)} ${esc(rs(f.to.v))}">${rows.join('')}</div>`;
 }
@@ -472,6 +472,17 @@ function bindFab() {
 }
 
 /* ---------------- setup ---------------- */
+/** This month's net worth record: written at most once a day; the last one of a month stands for its end (2 years kept). */
+function saveWorth() {
+  try {
+    const s = store.data.settings; if (!s.onboarded) return;
+    const today = todayStr(), key = today.slice(0, 7), snaps = s.nwSnap || {};
+    if (snaps[key]?.d === today) return;
+    const w = worthAt(store.data.txs, store.data.wallets, store.data.assets || [], store.data.debts || [], null, 'pribadi');
+    const keep = Object.keys(snaps).filter((k) => k !== key).sort().slice(-23);
+    store.setSetting('nwSnap', { ...Object.fromEntries(keep.map((k) => [k, snaps[k]])), [key]: { d: today, cash: w.cash, rdn: w.rdn, inv: w.inv, recv: w.recv, owed: w.owed, a: w.a } });
+  } catch (e) { console.error(e); }
+}
 export function initDwit(a: Api) {
   api = a;
   const host = app() || document.body;
@@ -487,6 +498,8 @@ export function initDwit(a: Api) {
       <input id="dwIn" type="text" enterkeyhint="send" maxlength="200" autocomplete="off" aria-label="Pertanyaan untuk Dwit">
       <button class="dw-send" type="submit" aria-label="Kirim" disabled><i data-lucide="send"></i></button></form>`;
   host.appendChild(fab); host.appendChild(root);
+  // net worth, saved once a day into this month's record (after prices had a moment to refresh)
+  setTimeout(saveWorth, 9000);
   body = $('dwBody'); input = $('dwIn'); pop = $('dwPop');
   bindFab(); place(); requestAnimationFrame(place);
   $('dwForm').addEventListener('submit', (e) => { e.preventDefault(); send(input.value); });

@@ -17,6 +17,7 @@ import { investAnswer } from './assets.ts';
 import { planAnswer } from './plans.ts';
 import { runwayAnswer } from './runway.ts';
 import { whyAnswer } from './why.ts';
+import { moneyAnswer, type WorthSnap } from './money.ts';
 import { catOfPhrase, describe, inNotes, type Taught } from './teach.ts';
 import type { Asset } from '../invest.ts';
 import type { Debt, Goal } from '../plan.ts';
@@ -46,7 +47,7 @@ export interface Answer {
   /** Money now, what goes out and comes in, and what is left (a small statement). */
   ledger?: { label: string; sub?: string; v: number; kind: 'start' | 'out' | 'in' | 'end' }[];
   /** A waterfall: the total before → what changed (+ up, − down) → the total now. */
-  fall?: { from: { label: string; v: number }; steps: { label: string; v: number }[]; to: { label: string; v: number } };
+  fall?: { from: { label: string; v: number }; steps: { label: string; v: number }[]; to: { label: string; v: number }; good?: 'up' | 'down' };
   rows?: Row[]; more?: number;
   /** How it was counted. */
   how?: string[];
@@ -83,6 +84,8 @@ export interface SayEnv {
   taught?: Taught[];
   /** For runway questions: the recurring schedules, and the payday the person said (0 = none). */
   rules?: Rule[]; payDay?: number;
+  /** Saved monthly net worth records, by month. */
+  snaps?: Record<string, WorthSnap>;
 }
 
 const EMO: [RegExp, string][] = [
@@ -191,6 +194,7 @@ export function say(r: Read, env: SayEnv): Answer {
         : { kind: 'chat', text: 'Belum ada yang kamu ajarkan. Coba ketik misalnya “kopken artinya kopi kenangan”, “warung bu sri itu makan”, atau “minimarket = indomaret, alfamart”.' };
     }
   }
+  if (q.intent === 'why' && q.why && !['spend', 'budget'].includes(q.why)) return moneyAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], assets: env.assets || [], debts: env.debts || [], goals: env.goals || [], snaps: env.snaps || {}, rows: (hs, n) => rows(hs, env, n) });
   if (q.intent === 'runway') return runwayAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0 });
   if (q.intent === 'plan') return planAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), budgets: env.budgets || {}, goals: env.goals || [], debts: env.debts || [] });
   if (q.intent === 'invest') return investAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), assets: env.assets || [], debts: env.debts || [], wallets: env.walletsFull || [] });

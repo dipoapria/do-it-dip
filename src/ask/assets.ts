@@ -40,7 +40,7 @@ export function assetsIn(text: string, assets: Asset[]): { list: Asset[]; named:
   if (types.length) return { list: assets.filter((a) => types.includes(a.type)), named: false };
   return { list: assets, named: false };
 }
-function holdingOf(a: Asset, p: Position, today: string): Holding {
+export function holdingOf(a: Asset, p: Position, today: string): Holding {
   const t = ASSET_TYPES[a.type];
   return { id: a.id, name: a.name, kind: t.n, color: t.c, v: Math.round(p.value), gain: Math.round(p.gain), gainPct: p.gainPct, sub: a.maturity ? `jatuh tempo ${fmtDay(a.maturity, today)}` : '' };
 }

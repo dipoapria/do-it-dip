@@ -20,7 +20,10 @@ test('which questions are "kenapa"', () => {
   for (const q of ['kenapa anggaran makan jebol?', 'kok budget makan cepat habis']) assert.equal(Q(q).why, 'budget', q);
   // other questions: prices, balance, income, tips
   assert.equal(Q('kenapa harga bensin naik').intent, 'price');
-  for (const q of ['kenapa saldoku tinggal segini', 'kenapa pemasukan turun', 'gimana biar hemat']) assert.notEqual(Q(q).intent, 'why', q);
+  // balance and income are the money questions of 5b-2 (tests/dwit-money.test.ts); tips wait for 5d
+  assert.equal(Q('kenapa saldoku tinggal segini').why, 'balance');
+  assert.equal(Q('kenapa pemasukan turun').why, 'income');
+  assert.notEqual(Q('gimana biar hemat').intent, 'why');
   assert.equal(A('kenapa?').text, 'Kenapa yang mana nih? Coba tanya lebih lengkap, misalnya:');
 });
 

@@ -49,7 +49,7 @@ export function itemKey(h: Hit): string {
 const keyName = (k: string, h?: Hit) => (k.includes('|') ? h?.t.sub || k.split('|')[1] : k.split(' ').map((w) => (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' '));
 
 /** The change inside one group, taken apart (the pieces add up to the group's change). */
-function pieces(A: W[], B: W[], before: Set<string>, cut: number, inner: 'sub' | 'key', isAvg: boolean, bName: string): Piece[] {
+function pieces(A: W[], B: W[], before: Set<string>, cut: number, inner: 'sub' | 'key', isAvg: boolean, bName: string, inc = false): Piece[] {
   const out: Piece[] = [], bw = isAvg ? 'biasanya ±' : 'dulu ';
   // amounts from an average of periods are rounded to the thousand ("226,7rb" reads like a fact, it is not)
   const m = (x: number) => rs(isAvg ? Math.round(x / 1000) * 1000 : x);
@@ -61,14 +61,15 @@ function pieces(A: W[], B: W[], before: Set<string>, cut: number, inner: 'sub' |
   const rest = (xs: W[], skip: W[]) => xs.filter((x) => !skip.includes(x));
   let a = rest(A, adjA), b = rest(B, adjB);
   // fixed costs (rent, instalments)
-  const fA = a.filter((x) => x.h.t.fixed), fB = b.filter((x) => x.h.t.fixed), dF = sumW(fA) - sumW(fB);
+  // (money in has no fixed costs or one-offs to set apart: a salary is big every month)
+  const fA = inc ? [] : a.filter((x) => x.h.t.fixed), fB = inc ? [] : b.filter((x) => x.h.t.fixed), dF = sumW(fA) - sumW(fB);
   if (Math.abs(dF) >= 1) {
     const names = [...new Set([...fA, ...fB].map((x) => x.h.t.note || x.h.t.sub || ''))].filter(Boolean).slice(0, 2).join(', ');
     out.push({ kind: 'fixed', name: names || 'Pengeluaran tetap', d: dF, txt: `pengeluaran tetap ${names ? `(${names}) ` : ''}${dF > 0 ? '+' : '−'}${m(Math.abs(dF))}` });
   }
   a = rest(a, fA); b = rest(b, fB);
   // big one-offs, on either side
-  const gA = a.filter((x) => x.h.amt >= cut), gB = b.filter((x) => x.h.amt >= cut), dG = sumW(gA) - sumW(gB);
+  const gA = inc ? [] : a.filter((x) => x.h.amt >= cut), gB = inc ? [] : b.filter((x) => x.h.amt >= cut), dG = sumW(gA) - sumW(gB);
   if (gA.length || gB.length) {
     const top = gA.slice().sort((x, y) => y.h.amt - x.h.amt)[0], topB = gB.slice().sort((x, y) => y.h.amt - x.h.amt)[0];
     const txt = top ? `${quote(top.h)} ${m(top.h.amt)} (sekali besar${topB ? `; ${bName} ada ${quote(topB.h)} ${m(topB.h.amt)}` : ''})${gA.length > 1 ? ` dan ${gA.length - 1} lainnya` : ''}` : `${bName} ada ${quote(topB!.h)} ${m(topB!.h.amt)}`;
@@ -102,7 +103,7 @@ function pieces(A: W[], B: W[], before: Set<string>, cut: number, inner: 'sub' |
     if (!na && !nb) continue;
     const ab = sb / nb, freq = (na - nb) * ab, price = sa - sb - freq;
     if (Math.abs(freq) >= 1) out.push({ kind: 'often', name, d: freq, txt: `${name} ${freq > 0 ? 'lebih sering' : 'lebih jarang'} (${vs(na, nb)}, ${freq > 0 ? '+' : '−'}${m(Math.abs(freq))})${freq > 0 ? exTxt : ''}` });
-    if (Math.abs(price) >= 1) out.push({ kind: 'pricier', name, d: price, txt: `${name} ${price > 0 ? 'lebih mahal' : 'lebih murah'} per kali (rata-rata ${m(sa / na)}, ${bw}${m(ab)}, ${price > 0 ? '+' : '−'}${m(Math.abs(price))})${price > 0 ? exTxt : ''}` });
+    if (Math.abs(price) >= 1) out.push({ kind: 'pricier', name, d: price, txt: `${name} ${inc ? (price > 0 ? 'lebih besar' : 'lebih kecil') : price > 0 ? 'lebih mahal' : 'lebih murah'} per kali (rata-rata ${m(sa / na)}, ${bw}${m(ab)}, ${price > 0 ? '+' : '−'}${m(Math.abs(price))})${price > 0 ? exTxt : ''}` });
   }
   return out.sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
 }
@@ -128,9 +129,9 @@ function windowsOf(r: Read, today: string): { a: Win; b: Win; avg: Win[]; aName:
   return { a: w.a, b: w.b, avg, aName, bName, aShort: plain(cur), bShort: w.partial ? fmtRange(w.b.from, w.b.to, today) : plain(base), aFull, named, unitN };
 }
 
-interface Explained { groups: Group[]; d: number; A: number; B: number; fall: Fall; isAvg: boolean }
+export interface Explained { groups: Group[]; d: number; A: number; B: number; fall: Fall; isAvg: boolean }
 /** Take the change apart: groups (categories / subcategories / one thing) with their pieces, and the waterfall. */
-function explain(hs: Hit[], a: Win, bs: Win[], level: 'cat' | 'sub' | 'one', isAvg: boolean, names: { a: string; b: string; one: string }, today: string): Explained {
+export function explain(hs: Hit[], a: Win, bs: Win[], level: 'cat' | 'sub' | 'one', isAvg: boolean, names: { a: string; b: string; one: string }, today: string, inc = false): Explained {
   const A: W[] = hs.filter((h) => inW(h, a)).map((h) => ({ h, w: 1 }));
   const B: W[] = bs.flatMap((b) => hs.filter((h) => inW(h, b)).map((h) => ({ h, w: 1 / bs.length })));
   // what was bought in the 3 months before (for "new"), and what is a big one-off
@@ -144,7 +145,7 @@ function explain(hs: Hit[], a: Win, bs: Win[], level: 'cat' | 'sub' | 'one', isA
     const ga = A.filter((x) => gk(x) === k), gb = B.filter((x) => gk(x) === k), sa = sumW(ga), sb = isAvg ? Math.round(sumW(gb) / 1000) * 1000 : sumW(gb);
     const subs = new Set([...ga, ...gb].map((x) => x.h.t.sub || '-'));
     const inner = level === 'cat' && subs.size >= 2 ? 'sub' : 'key';
-    groups.push({ key: k, name: level === 'cat' ? CATS[k]?.n || k : level === 'sub' ? k : names.one, a: sa, b: sb, d: sa - sb, pieces: pieces(ga, gb, before, cut, inner, isAvg, bName) });
+    groups.push({ key: k, name: level === 'cat' ? CATS[k]?.n || k : level === 'sub' ? k : names.one, a: sa, b: sb, d: sa - sb, pieces: pieces(ga, gb, before, cut, inner, isAvg, bName, inc) });
   }
   groups.sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
   const R = (x: number) => (isAvg ? Math.round(x / 1000) * 1000 : x);
@@ -157,7 +158,7 @@ function explain(hs: Hit[], a: Win, bs: Win[], level: 'cat' | 'sub' | 'one', isA
   return { groups, d, A: sA, B: sB, isAvg, fall: { from: { label: isAvg ? 'Rata-rata' : cap(names.b), v: Math.round(sB) }, steps, to: { label: cap(names.a), v: Math.round(sA) } } };
 }
 /** One group in words: "**Makan & Minum +450rb** — ngopi lebih sering (…) dan ada yang baru: Sushi Tei 280rb". */
-function groupText(g: Group, one: boolean): string {
+export function groupText(g: Group, one: boolean): string {
   const dir = Math.sign(g.d), main = g.pieces.filter((p) => Math.sign(p.d) === dir).slice(0, 2);
   const why = main.map((p) => p.txt).join(' dan ');
   return one ? why : `**${g.name} ${g.d > 0 ? '+' : '−'}${rs(Math.abs(g.d))}**${why ? ` — ${why}` : ''}`;

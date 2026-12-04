@@ -6,6 +6,7 @@ import { resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
 import { applyTaught, asksTaughtList, readForget, readTeach, type Taught } from './teach.ts';
 import { readRunway } from './runread.ts';
+import { CATS } from '../model.ts';
 
 export type Intent =
   | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'runway' | 'why' | 'teach' | 'forget' | 'taught'
@@ -54,7 +55,7 @@ export interface Query {
   rmode?: 'payday' | 'until' | 'days' | 'perday' | 'afford' | 'credit' | 'when' | 'setpay';
   until?: 'eom' | number; cost?: number; costWhat?: string; tenor?: number; payDay?: number;
   /** "Kenapa": spending up or down (overall, one category, one thing), or a budget; which way was asked. */
-  why?: 'spend' | 'budget'; whyDir?: 'up' | 'down';
+  why?: 'spend' | 'budget' | 'where' | 'balance' | 'income' | 'worth' | 'invest'; whyDir?: 'up' | 'down';
 }
 export interface Read {
   q: Query;
@@ -204,7 +205,20 @@ export function readQuestion(text: string, env: Env): Read {
   const whyNot = /\b(saldo|ke ?mana|pemasukan|pendapatan|penghasilan|gaji|gajian|kekayaan|aset|investasi|portofolio|harga|harganya|biar|supaya|agar|gimana|bagaimana|cara|tips|saran)\b/.test(n);
   const whyBudget = /\b(anggaran|budget|bujet)\b/.test(n);
   const whySpend = /\b(boros|naik|banyak|besar|gede|bengkak|membengkak|mahal|tinggi|jebol|habis|abis|over|lewat|meningkat|bertambah|turun|hemat|irit|berkurang|sedikit|kecil|keluar|pengeluaran|pengeluaranku)\b/.test(n);
-  if (whyW && !whyNot && (whySpend || whyBudget)) { q.intent = 'why'; q.why = whyBudget ? 'budget' : 'spend'; q.whyDir = /\b(turun|hemat|irit|berkurang|sedikit|kecil)\b/.test(n) && !/\b(boros|naik|banyak|bengkak|jebol)\b/.test(n) ? 'down' : 'up'; }
+  // money: "uangku habis ke mana?", "kenapa saldoku tinggal segini?", "kenapa pemasukan turun?", "kenapa kekayaanku turun?",
+  // "kenapa investasiku rugi?"
+  // (on the sentence with and without its time words: "uang bulan lalu ke mana aja")
+  const whereRe = (x: string) => /\b(uang|duit|gaji|gajian|gajiku|saldo)(ku| saya| aku)?( (habis|abis|larinya|lari|pergi|kepake|kepakai|dipakai|terpakai|keluar))? ke ?mana( aja| saja)?\b/.test(x)
+    || /\bke ?mana (aja |saja )?(uang|duit|gaji)(ku| saya)?\b/.test(x) || /\b(gaji|gajiku|uangku|duitku|uang|duit)( saya)? (habis |abis )?(buat|untuk) apa (aja|saja)\b/.test(x);
+  const whereQ = whereRe(n) || whereRe(s.replace(/\s+/g, ' ').trim());
+  let mw: Query['why'];
+  if (whereQ) mw = 'where';
+  else if (whyW && /\b(kekayaan|kekayaanku|net ?worth|harta|aset bersih)\b/.test(n)) mw = 'worth';
+  else if (whyW && invW && /\b(turun|rugi|minus|merah|anjlok|jeblok|jatuh|naik|untung|hijau|nyangkut)\b/.test(n)) mw = 'invest';
+  else if (whyW && /\b(pemasukan|pemasukanku|pendapatan|pendapatanku|penghasilan|penghasilanku|gaji|gajiku)\b/.test(n) && /\b(turun|berkurang|sedikit|kecil|naik|bertambah|banyak|besar)\b/.test(n)) mw = 'income';
+  else if (whyW && /\b(saldo|saldoku|uang|uangku|duit|duitku)\b/.test(n) && /\b(tinggal|sisa|segini|segitu|sedikit|dikit|tipis|menipis|kurang|kecil|turun|berkurang|habis|abis|minus)\b/.test(n)) mw = 'balance';
+  if (mw) { q.intent = 'why'; q.why = mw; q.whyDir = /\b(naik|bertambah|banyak|besar|untung|hijau)\b/.test(n) && !/\b(turun|berkurang|rugi|minus)\b/.test(n) ? 'up' : 'down'; }
+  else if (whyW && !whyNot && (whySpend || whyBudget)) { q.intent = 'why'; q.why = whyBudget ? 'budget' : 'spend'; q.whyDir = /\b(turun|hemat|irit|berkurang|sedikit|kecil)\b/.test(n) && !/\b(boros|naik|banyak|bengkak|jebol)\b/.test(n) ? 'down' : 'up'; }
   else if (wm) { q.intent = 'wallet'; q.wmode = wm; q.wlast = /\b(kapan|terakhir)\b/.test(n); }
   else if (im) { q.intent = 'invest'; q.imode = im; }
   else if (pm) { q.intent = 'plan'; q.pmode = pm; }
@@ -313,6 +327,11 @@ export function readQuestion(text: string, env: Env): Read {
 
   // wallet questions name wallets, not things bought
   if (q.intent === 'wallet' || q.intent === 'invest') { q.units = []; r.unknown = []; r.alts = []; r.notes = []; }
+  // money questions are about the wallets, not things bought (income keeps a source: "kenapa gaji turun")
+  if (q.intent === 'why' && q.why && !['spend', 'budget'].includes(q.why)) {
+    q.units = q.why === 'income' ? q.units.filter((u) => u.k !== 'w' && !!CATS[u.cat]?.inc) : [];
+    r.unknown = []; r.alts = []; r.notes = [];
+  }
   // "kenapa anggaran …": a category (or the worst budget)
   if (q.intent === 'why' && q.why === 'budget') { q.units = q.units.filter((u) => u.k !== 'w'); r.unknown = []; r.alts = []; r.notes = []; }
   // a budget is about a category (or all of them); goals and debts are picked by their names later
