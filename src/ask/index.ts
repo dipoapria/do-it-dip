@@ -12,6 +12,9 @@ export { rs } from './text.ts';
 export interface AskEnv {
   today: string; lex: Lex; book: string; books: string[]; nick: string;
   wallet: (id: string) => string; bookName: (id: string) => string;
+  walletsFull?: Wallet[];
+  recon?: Record<string, { at: number; real: number; gap: number }>;
+  reconLog?: { at: number; wallet: string; app: number; real: number; gap: number; kind: string }[];
 }
 
 /** The index of the records (rebuild when the records change). */

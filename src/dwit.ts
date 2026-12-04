@@ -10,6 +10,7 @@ import * as store from './store.ts';
 type Api = {
   icons: () => void; toast: (msg: string, undo?: () => void) => void;
   openTx: (id: string) => void; openRcpt: (id: string) => void; walletName: (id: string) => string; curBook: () => string;
+  openWallet?: (id: string) => void;
 };
 let api: Api;
 let fab, root, body, input, pop;
@@ -35,6 +36,7 @@ function env() {
   return {
     today: todayStr(), lex: lex(), book: api.curBook(), books: s.books || ['pribadi'], nick: s.dwNick || '',
     wallet: (id) => api.walletName(id), bookName: (id) => (BOOKS[id] || { n: id }).n,
+    walletsFull: store.data.wallets, recon: s.recon || {}, reconLog: s.reconLog || [],
   };
 }
 function hist() {
@@ -92,7 +94,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.bars ? barsHTML(a.bars) : '';
+  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -170,6 +172,13 @@ function chart2Tap(rect) {
 }
 
 /* ---------------- side by side: one bar per shop / seller, the cheaper one green ---------------- */
+
+/* ---------------- wallets: coloured rows with the balance, tap to open the wallet ---------------- */
+function walletsHTML(ws) {
+  if (!ws?.length) return '';
+  return `<div class="dw-wals">${ws.map((w, i) => `<button class="dw-wal" data-dw="wal" data-id="${esc(w.id)}" style="--c:${esc(w.color || '#94A3B8')};--i:${i}">
+    <span class="dw-wal-dot"></span><span class="dw-wal-n"><b>${esc(w.name)}</b>${w.sub ? `<small>${esc(w.sub)}</small>` : ''}</span><em class="m${w.v < 0 ? ' dw-neg' : ''}">${esc(rs(w.v))}</em></button>`).join('')}</div>`;
+}
 function barsHTML(b) {
   const items = b.items || [];
   if (items.length < 2) return '';
@@ -372,6 +381,7 @@ export function initDwit(a: Api) {
       case 'pt': chartTap(b); break;
       case 'c2': chart2Tap(b); break;
       case 'det': { const open = b.classList.toggle('dw-on'); b.setAttribute('aria-expanded', String(open)); b.nextElementSibling?.classList.toggle('dw-show', open); break; }
+      case 'wal': dwitClose(); api.openWallet?.(d.id); break;
       case 'row': {
         const book = d.book || 'pribadi';
         if (book !== api.curBook()) { api.toast(`Ini ada di buku ${(BOOKS[book] || { n: book }).n}. Pindah ke buku itu dulu untuk membukanya.`); break; }

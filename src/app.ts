@@ -4135,7 +4135,11 @@ export async function start() {
   initDesk({ icons, onPhoneShown, exportExcel, recon: () => { const k = reconDue(new Date(), store.data.settings); S.rcOffered = true; sRecon(k ? { weekly: true, week: k } : {}); } });
   initLock({ icons, toast, onWipe: async () => { await store.wipe(); afterDataReset(); } });
   initStories({ icons, toast, goRekap: () => goTab(1) });
-  initDwit({ icons, toast, openTx: (id) => sTx(id), openRcpt: (id) => sRcpt(id), walletName: (id) => W(id).name, curBook: BK });
+  initDwit({
+    icons, toast, openTx: (id) => sTx(id), openRcpt: (id) => sRcpt(id), walletName: (id) => W(id).name, curBook: BK,
+    // a wallet from Dwit's answer: the Dompet tab, with that wallet's card open
+    openWallet: (id) => { closeSheet(true); goTab(2); later(450, () => { const el = document.querySelector(`.wcard[data-id="${id}"]`); if (el && S.wsel !== id) el.click(); }); },
+  });
   // lock screen first, before anything is visible; not again right after "Perbarui" reloaded the app
   let justUpdated = false; try { justUpdated = Date.now() - Number(sessionStorage.getItem('dip-reload') || 0) < 30000; sessionStorage.removeItem('dip-reload'); } catch { /* storage blocked */ }
   if (store.data.settings.onboarded && !justUpdated) lockNow();

@@ -106,6 +106,18 @@
 .dw-c2-db{fill:var(--surface);stroke:var(--ink-3);stroke-width:2}
 .dw-c2-hit{fill:transparent;cursor:pointer}
 .dw-c2-lg text{font:700 10.5px var(--f-body);fill:var(--ink-2)}
+/* wallets: coloured rows with the balance */
+.dw-wals{display:flex;flex-direction:column;margin:10px -6px 0}
+.dw-wal{width:100%;display:flex;align-items:center;gap:10px;padding:9px 6px;border-radius:14px;text-align:left;transition:background .15s,transform .2s var(--spring)}
+.dw-wal:hover{background:var(--surface-2)}
+.dw-wal:active{transform:scale(.98);background:var(--surface-2)}
+.dw-wal-dot{width:30px;height:20px;border-radius:6px;flex:none;background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 65%,#000))}
+.dw-wal-n{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.dw-wal-n b{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw-wal-n small{font-size:11px;color:var(--ink-3);font-weight:600}
+.dw-wal em{font-style:normal;font-weight:800;font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dw-wal em.dw-neg{color:var(--out)}
+.dw-bot.dw-new .dw-wal{animation:dwRise .45s var(--out-expo) calc(.1s + var(--i) * .05s) both}
 /* side by side bars: the cheaper one green */
 .dw-bars{display:flex;flex-direction:column;gap:9px;margin:12px 0 2px}
 .dw-bars-u{font-size:11.5px;font-weight:700;color:var(--ink-3)}
@@ -187,6 +199,6 @@
   .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
   .dw-face .dw-eyes,.dw-typing .dw-card i{animation:none}
   .dw-bot.dw-new .dw-ch-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
-  .dw-bot.dw-new .dw-bar-t i{animation:none}
+  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal{animation:none}
   .dw-fab{transition:opacity .2s}
 }

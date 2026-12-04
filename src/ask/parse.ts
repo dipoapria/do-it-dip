@@ -6,7 +6,7 @@ import { resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -38,6 +38,9 @@ export interface Query {
   rank?: 'cat' | 'tx' | 'freq'; rankAsc?: boolean; rankN?: number;
   /** Patterns: weekday, time of day, part of the month, around payday. */
   pattern?: 'weekday' | 'tod' | 'month' | 'payday';
+  /** Wallets: balance (now or on a past day), one wallet's money in and out, spending per wallet, admin fees,
+   *  transfers between own wallets, the balance check; wlast = "kapan terakhir …". */
+  wmode?: 'balance' | 'flow' | 'rank' | 'fees' | 'transfers' | 'recon'; wlast?: boolean;
 }
 export interface Read {
   q: Query;
@@ -116,6 +119,18 @@ export function readQuestion(text: string, env: Env): Read {
   const adviceW = /\b(cara|tips|saran|gimana biar|bagaimana biar|bagaimana supaya|biar|supaya|agar)\b/.test(s);
   const borosW = /\b(boros|hemat)\b/.test(s);
   const twoSpans = q.spans.filter((x) => x.unit !== 'wd' && x.unit !== 'all' && x.unit !== 'now').length >= 2;
+  // wallets: "saldo gopay", "masuk keluar BSB", "dompet mana paling banyak keluar", "biaya admin", "top up", "cocokkan saldo"
+  const walletW = /\b(dompet|rekening|e-?wallet|ewallet|bank)\b/.test(n);
+  const runwayW = /\b(cukup|bertahan|tahan)\b/.test(n) && /\b(uang|saldo|duit|gajian|akhir bulan)\b/.test(n);
+  const moneyNow = /\b(saldo|sisa uang|total uang|isi dompet|punya uang)\b/.test(n)
+    || (/\b(uang|duit)\b/.test(n) && /\b(berapa|ada|tinggal|sisa|sekarang)\b/.test(n) && !/\b(habis|keluar|pengeluaran|masuk|pemasukan|buat|untuk|beli|bayar)\b/.test(n));
+  let wm: Query['wmode'];
+  if (/\b(cocok(kan|in)?|samakan|sesuaikan|rekonsiliasi) saldo\b|\bselisih saldo\b/.test(n)) wm = 'recon';
+  else if (/\b(biaya admin|admin transfer|biaya transfer|biaya top ?up|potongan admin|fee transfer|kena admin)\b/.test(n) || (/\badmin\b/.test(n) && /\b(berapa|total|habis|paling|mana)\b/.test(n))) wm = 'fees';
+  else if (/\b(masuk ?-? ?keluar|keluar ?-? ?masuk|arus|mutasi)\b/.test(n) && (q.wallets.length > 0 || walletW)) wm = 'flow';
+  else if (/\b(top ?up|topup|isi saldo|pindah(in)? (uang|saldo)|transfer antar ?dompet)\b/.test(n) || (/\b(transfer|tf)\b/.test(n) && q.wallets.length > 0)) wm = 'transfers';
+  else if (/\bdompet (mana|apa)\b|\b(dari|pakai|pake) (dompet|rekening|e-?wallet|bank) (mana|apa)\b|\b(dompet|rekening) (yang )?paling\b/.test(n)) wm = 'rank';
+  else if (moneyNow && !runwayW) wm = 'balance';
   // "hari apa paling boros?", "jam berapa paling sering jajan?", "awal atau akhir bulan?", "habis gajian langsung boros?"
   const patW = /\b(hari apa|jam berapa|tanggal berapa|pola|kebiasaan|kebiasaanku)\b/.test(n)
     || /\b(awal|tengah|pertengahan|akhir) (bulan )?(atau|vs|apa|dan|sama) (awal|tengah|pertengahan|akhir)\b/.test(n)
@@ -126,7 +141,9 @@ export function readQuestion(text: string, env: Env): Read {
   const rankW = /\b(paling (boros|banyak|besar|sering|jarang|sedikit|kecil)|terboros|terbesar|terbanyak|tersering|terkecil|top \d+|top|ranking|peringkat|urutan)\b/.test(s);
   // "gojek atau grab ke kantor": two named things side by side, even without "lebih murah"
   const bare = !/\b(kapan|berapa|total|habis|cari|tampilkan|terakhir|pertama|rata-rata|kali|apa saja|daftar)\b/.test(s);
-  if (patW && !/\b(tren|trend|grafik|perkembangan)\b/.test(n)) {
+  if (wm) { q.intent = 'wallet'; q.wmode = wm; q.wlast = /\b(kapan|terakhir)\b/.test(n); }
+  else if (runwayW) { q.intent = 'soon'; q.soon = 'runway'; }
+  else if (patW && !/\b(tren|trend|grafik|perkembangan)\b/.test(n)) {
     q.intent = 'pattern';
     q.pattern = /\bgajian\b/.test(n) ? 'payday' : /\b(jam berapa|jam|pagi|siang|sore|malam)\b/.test(n) && !/\bhari apa\b/.test(n) ? 'tod' : /\b(tanggal berapa|awal|tengah|pertengahan|akhir) ?(bulan)?\b/.test(n) && !/\b(hari apa|akhir pekan)\b/.test(n) ? 'month' : 'weekday';
   }
@@ -216,6 +233,8 @@ export function readQuestion(text: string, env: Env): Read {
   }
   if ((q.min || q.max) && (q.intent === 'sum' || q.intent === 'profile') && !/\b(berapa|total|jumlah)\b/.test(s)) q.intent = 'list';
 
+  // wallet questions name wallets, not things bought
+  if (q.intent === 'wallet') { q.units = []; r.unknown = []; r.alts = []; r.notes = []; }
   // ---- shops, sellers or services side by side
   if (q.intent === 'shops') readSides(q, r, raw, env.lex);
 
