@@ -2,7 +2,7 @@
 // this device. Pure: the caller passes the records in.
 import type { Tx, Wallet } from '../model.ts';
 import type { Asset } from '../invest.ts';
-import type { Debt } from '../plan.ts';
+import type { Debt, Goal } from '../plan.ts';
 import { buildLex, type Lex } from './lexicon.ts';
 import { readQuestion, type Read } from './parse.ts';
 import { say, starters, type Answer, type SayEnv } from './say.ts';
@@ -17,7 +17,7 @@ export interface AskEnv {
   walletsFull?: Wallet[];
   recon?: Record<string, { at: number; real: number; gap: number }>;
   reconLog?: { at: number; wallet: string; app: number; real: number; gap: number; kind: string }[];
-  assets?: Asset[]; debts?: Debt[];
+  assets?: Asset[]; debts?: Debt[]; goals?: Goal[]; budgets?: Record<string, number>;
 }
 
 /** The index of the records (rebuild when the records change). */
@@ -31,7 +31,7 @@ export function paydays(lex: Lex): string[] {
 }
 
 export function ask(text: string, env: AskEnv): { read: Read; answer: Answer } {
-  const read = readQuestion(text, { today: env.today, paydays: paydays(env.lex), lex: env.lex, book: env.book, books: env.books, assetCodes: (env.assets || []).map((a) => a.code).filter(Boolean) });
+  const read = readQuestion(text, { today: env.today, paydays: paydays(env.lex), lex: env.lex, book: env.book, books: env.books, assetCodes: (env.assets || []).map((a) => a.code).filter(Boolean), goalNames: (env.goals || []).map((g) => g.name) });
   const answer = say(read, env as SayEnv);
   return { read, answer };
 }

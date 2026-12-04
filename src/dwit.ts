@@ -10,7 +10,7 @@ import * as store from './store.ts';
 type Api = {
   icons: () => void; toast: (msg: string, undo?: () => void) => void;
   openTx: (id: string) => void; openRcpt: (id: string) => void; walletName: (id: string) => string; curBook: () => string;
-  openWallet?: (id: string) => void; openAsset?: (id: string) => void;
+  openWallet?: (id: string) => void; openAsset?: (id: string) => void; openPlan?: (kind: string, id: string) => void;
 };
 let api: Api;
 let fab, root, body, input, pop;
@@ -36,7 +36,8 @@ function env() {
   return {
     today: todayStr(), lex: lex(), book: api.curBook(), books: s.books || ['pribadi'], nick: s.dwNick || '',
     wallet: (id) => api.walletName(id), bookName: (id) => (BOOKS[id] || { n: id }).n,
-    walletsFull: store.data.wallets, recon: s.recon || {}, reconLog: s.reconLog || [], assets: store.data.assets || [], debts: store.data.debts || [],
+    walletsFull: store.data.wallets, recon: s.recon || {}, reconLog: s.reconLog || [], assets: store.data.assets || [], debts: store.data.debts || [], goals: store.data.goals || [],
+    budgets: (api.curBook() === 'pribadi' ? s.budgets : s.bookBudgets?.[api.curBook()]) || {},
   };
 }
 function hist() {
@@ -94,7 +95,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings);
+  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -187,6 +188,16 @@ function holdingsHTML(hs) {
   return `<div class="dw-wals">${hs.map((h, i) => `<button class="dw-wal" data-dw="asset" data-id="${esc(h.id)}" style="--c:${esc(h.color || '#94A3B8')};--i:${i}">
     <span class="dw-wal-dot dw-hold-dot"></span><span class="dw-wal-n"><b>${esc(h.name)}</b><small>${esc([h.kind, h.sub].filter(Boolean).join(' · '))}</small></span>
     <span class="dw-hold-v"><em class="m">${esc(rs(h.v))}</em>${Math.abs(h.gain) >= 1 ? `<small class="m ${h.gain > 0 ? 'dw-up' : 'dw-dn'}">${h.gain > 0 ? '+' : '−'}${esc(rs(Math.abs(h.gain)))}${pc(h.gainPct)}</small>` : ''}</span></button>`).join('')}</div>`;
+}
+
+/* ---------------- budgets, goals, debts: progress bars, tap to open them ---------------- */
+function progressHTML(ps) {
+  if (!ps?.length) return '';
+  return `<div class="dw-progs">${ps.map((p, i) => {
+    const pct = p.max > 0 ? p.v / p.max : 0, w = Math.max(2, Math.min(100, Math.round(pct * 100)));
+    return `<button class="dw-prog dw-prog-${p.tone}" data-dw="plan" data-kind="${esc(p.kind)}" data-id="${esc(p.id)}" style="--w:${w}%;--i:${i}${p.color ? `;--c:${esc(p.color)}` : ''}">
+      <span class="dw-prog-h"><b>${esc(p.label)}</b><em>${Math.round(pct * 100)}%</em></span><span class="dw-prog-t"><i></i></span><small class="m">${esc(p.sub)}</small></button>`;
+  }).join('')}</div>`;
 }
 function barsHTML(b) {
   const items = b.items || [];
@@ -392,6 +403,7 @@ export function initDwit(a: Api) {
       case 'det': { const open = b.classList.toggle('dw-on'); b.setAttribute('aria-expanded', String(open)); b.nextElementSibling?.classList.toggle('dw-show', open); break; }
       case 'wal': dwitClose(); api.openWallet?.(d.id); break;
       case 'asset': dwitClose(); api.openAsset?.(d.id); break;
+      case 'plan': dwitClose(); api.openPlan?.(d.kind, d.id); break;
       case 'row': {
         const book = d.book || 'pribadi';
         if (book !== api.curBook()) { api.toast(`Ini ada di buku ${(BOOKS[book] || { n: book }).n}. Pindah ke buku itu dulu untuk membukanya.`); break; }

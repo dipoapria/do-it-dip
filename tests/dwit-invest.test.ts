@@ -49,12 +49,12 @@ test('income, maturity, last buys, net worth', () => {
   }
 });
 
-test('no buy or sell advice; budgets, goals and debts come later', () => {
+test('no buy or sell advice; budgets, goals and debts go to their own answers', () => {
   for (const q of ['bbca bagus nggak dibeli sekarang', 'saham telkom dijual aja?', 'emas layak dibeli?']) {
     assert.equal(Q(q).imode, 'advice', q);
     assert.match(A(q).text, /^Aku nggak bisa kasih saran beli, jual, atau tahan/, q);
   }
-  assert.equal(A('sisa anggaran makan').kind, 'soon');
-  assert.equal(A('utang ke budi sisa berapa').kind, 'soon');
-  assert.equal(A('target dana darurat sudah berapa').kind, 'soon');
+  assert.equal(Q('sisa anggaran makan').intent, 'plan');
+  assert.equal(Q('utang ke budi sisa berapa').intent, 'plan');
+  assert.equal(Q('target dana darurat sudah berapa').intent, 'plan');
 });

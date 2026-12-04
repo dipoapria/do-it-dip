@@ -14,8 +14,9 @@ import { rankAnswer } from './rank.ts';
 import { patternAnswer } from './pattern.ts';
 import { walletAnswer } from './wallets.ts';
 import { investAnswer } from './assets.ts';
+import { planAnswer } from './plans.ts';
 import type { Asset } from '../invest.ts';
-import type { Debt } from '../plan.ts';
+import type { Debt, Goal } from '../plan.ts';
 import type { Wallet } from '../model.ts';
 
 export interface Row { id: string; rcpt?: string; date: string; title: string; sub: string; amt: number; type: Tx['type']; book: string; cat?: string }
@@ -30,6 +31,8 @@ export interface Answer {
   wallets?: { id: string; name: string; color: string; group: string; v: number; sub?: string }[];
   /** Investments held: value and gain (rows that open the asset). */
   holdings?: { id: string; name: string; kind: string; color: string; v: number; gain: number; gainPct: number | null; sub?: string }[];
+  /** Budgets, goals and debts as progress bars (rows that open them in the app). */
+  progress?: { id: string; kind: 'budget' | 'goal' | 'debt'; label: string; sub: string; v: number; max: number; tone: 'ok' | 'warn' | 'over' | 'done'; color?: string }[];
   bars?: { unit: string; title?: string; items: { label: string; v: number; sub?: string; best?: boolean; hot?: boolean }[] };
   chart2?: { a: { label: string; v: number[] }; b: { label: string; v: number[] }; at: number; unit: 'hari' | 'bulan'; from: [string, string] };
   /** Price per unit over time (a line with dots); k marks the two purchases compared. */
@@ -53,6 +56,8 @@ export interface SayEnv {
   reconLog?: { at: number; wallet: string; app: number; real: number; gap: number; kind: string }[];
   /** For investment and net worth questions. */
   assets?: Asset[]; debts?: Debt[];
+  /** For budget and goal questions: the book's monthly limits per category, and the savings goals. */
+  budgets?: Record<string, number>; goals?: Goal[];
 }
 
 const EMO: [RegExp, string][] = [
@@ -143,6 +148,7 @@ export function say(r: Read, env: SayEnv): Answer {
     case 'help': return { kind: 'chat', text: `Aku bisa jawab soal catatanmu: kapan terakhir beli sesuatu, habis berapa, berapa kali, rata-rata, sampai cari transaksi. Coba salah satu ini:`, next: starters(env, 6) };
     case 'soon': return soon(q, env);
   }
+  if (q.intent === 'plan') return planAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), budgets: env.budgets || {}, goals: env.goals || [], debts: env.debts || [] });
   if (q.intent === 'invest') return investAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), assets: env.assets || [], debts: env.debts || [], wallets: env.walletsFull || [] });
   if (q.intent === 'wallet') return walletAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], book: q.book, recon: env.recon || {}, reconLog: env.reconLog || [] });
   if (q.intent === 'shops') return shopsAnswer(r, env.lex, { Hey, em, today: env.today, howBase: [scope(q, env), notes || ''].filter(Boolean) });

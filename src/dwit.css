@@ -123,6 +123,22 @@
 .dw-hold-v small.dw-up{color:var(--in)}
 .dw-hold-v small.dw-dn{color:var(--out)}
 .dw-bot.dw-new .dw-wal{animation:dwRise .45s var(--out-expo) calc(.1s + var(--i) * .05s) both}
+/* budgets, goals, debts: progress bars */
+.dw-progs{display:flex;flex-direction:column;gap:4px;margin:10px -6px 0}
+.dw-prog{width:100%;display:flex;flex-direction:column;gap:5px;padding:9px 6px;border-radius:14px;text-align:left;transition:background .15s,transform .2s var(--spring)}
+.dw-prog:hover{background:var(--surface-2)}
+.dw-prog:active{transform:scale(.98);background:var(--surface-2)}
+.dw-prog-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.dw-prog-h b{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw-prog-h em{font-style:normal;font-size:12px;font-weight:800;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.dw-prog-t{height:9px;border-radius:6px;background:var(--surface-2);overflow:hidden}
+.dw-prog-t i{display:block;height:100%;width:var(--w);border-radius:6px;background:var(--c,var(--brand))}
+.dw-prog-warn .dw-prog-t i{background:var(--sun)}
+.dw-prog-over .dw-prog-t i{background:var(--out)}
+.dw-prog-over .dw-prog-h em{color:var(--out)}
+.dw-prog-done .dw-prog-t i{background:var(--in)}
+.dw-prog small{font-size:11px;font-weight:600;color:var(--ink-3)}
+.dw-bot.dw-new .dw-prog-t i{animation:dwBar .8s var(--out-expo) calc(.15s + var(--i) * .08s) both}
 /* side by side bars: the cheaper one green */
 .dw-bars{display:flex;flex-direction:column;gap:9px;margin:12px 0 2px}
 .dw-bars-u{font-size:11.5px;font-weight:700;color:var(--ink-3)}
@@ -204,6 +220,6 @@
   .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
   .dw-face .dw-eyes,.dw-typing .dw-card i{animation:none}
   .dw-bot.dw-new .dw-ch-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
-  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal{animation:none}
+  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i{animation:none}
   .dw-fab{transition:opacity .2s}
 }

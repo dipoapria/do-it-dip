@@ -6,7 +6,7 @@ import { resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -43,6 +43,8 @@ export interface Query {
   wmode?: 'balance' | 'flow' | 'rank' | 'fees' | 'transfers' | 'recon'; wlast?: boolean;
   /** Investments: value, gain, income, maturity, last buys/sells, buy-or-sell (information only), net worth. */
   imode?: 'value' | 'gain' | 'income' | 'maturity' | 'trades' | 'advice' | 'networth';
+  /** Budgets (one category or all), savings goals, debts and money lent, the instalment ratio. */
+  pmode?: 'budget' | 'budgets' | 'goal' | 'debt' | 'dsr';
 }
 export interface Read {
   q: Query;
@@ -53,7 +55,7 @@ export interface Read {
   alts: { label: string; units: Unit[] }[];
   norm: string;
 }
-export interface Env extends TimeCtx { lex: Lex; book: string; books: string[]; assetCodes?: string[] }
+export interface Env extends TimeCtx { lex: Lex; book: string; books: string[]; assetCodes?: string[]; goalNames?: string[] }
 
 const BOOK_NAMES: Record<string, string> = { pribadi: 'pribadi', freelance: 'freelance', usaha: 'usaha', bisnis: 'usaha', keluarga: 'keluarga' };
 /** Words that only say "money out / money in". */
@@ -133,6 +135,15 @@ export function readQuestion(text: string, env: Env): Read {
   else if (/\b(top ?up|topup|isi saldo|pindah(in)? (uang|saldo)|transfer antar ?dompet)\b/.test(n) || (/\b(transfer|tf)\b/.test(n) && q.wallets.length > 0)) wm = 'transfers';
   else if (/\bdompet (mana|apa)\b|\b(dari|pakai|pake) (dompet|rekening|e-?wallet|bank) (mana|apa)\b|\b(dompet|rekening) (yang )?paling\b/.test(n)) wm = 'rank';
   else if (moneyNow && !runwayW) wm = 'balance';
+  // plans: "sisa anggaran makan", "aman nggak bulan ini", "dana darurat kapan tercapai", "utang ke budi", "cicilanku aman"
+  const goalHit = (env.goalNames || []).some((g) => { const ws = norm(g).split(' ').filter((w) => w.length >= 4); return ws.length > 0 && ws.some((w) => n.includes(w)); })
+    && /\b(target|terkumpul|tercapai|kekumpul|persen|kurang|nabung|sisihkan|disisihkan)\b/.test(n);
+  const payQ = /\b(kapan|terakhir|berapa kali)\b/.test(n) && /\bbayar\b/.test(n);
+  let pm: Query['pmode'];
+  if (/\b(rasio cicilan|dsr)\b/.test(n) || (/\bcicilan\b/.test(n) && /\b(aman|berat|persen|rasio|kebanyakan|kebesaran)\b/.test(n))) pm = 'dsr';
+  else if (/\b(anggaran|budget|bujet|over budget|lewat batas|kebablasan|jebol)\b/.test(n) || /^(apakah )?(masih )?aman( tidak| kah)?( bulan ini)?$/.test(n) || /\baman (tidak|kah) bulan ini\b/.test(n)) pm = 'budget';
+  else if ((/\b(target|nabung|menabung|celengan|dana darurat|sisihkan|disisihkan)\b/.test(n) || (/\btabungan\b/.test(n) && !q.wallets.length) || goalHit) && !payQ) pm = 'goal';
+  else if (/\b(utang|hutang|piutang|pinjaman|pinjam|ngutang|minjem|cicilan|kredit|paylater|lunas|melunasi)\b/.test(n) && !payQ) pm = 'debt';
   // investments: "nilai investasiku", "BBCA untung berapa", "dividen tahun ini", "deposito jatuh tempo", "kekayaan bersih"
   const codeW = (env.assetCodes || []).some((c) => !!c && new RegExp(`\\b${c.toLowerCase().replace(/[^a-z0-9]/g, '')}\\b`).test(n));
   const invW = codeW || /\b(investasi|portofolio|portfolio|porto|saham|reksadana|reksa dana|emas|logam mulia|obligasi|sbn|ori|sbr|sukuk|deposito|kripto|crypto|bitcoin|btc|ethereum|dividen|kupon)\b/.test(n);
@@ -159,6 +170,7 @@ export function readQuestion(text: string, env: Env): Read {
   const bare = !/\b(kapan|berapa|total|habis|cari|tampilkan|terakhir|pertama|rata-rata|kali|apa saja|daftar)\b/.test(s);
   if (wm) { q.intent = 'wallet'; q.wmode = wm; q.wlast = /\b(kapan|terakhir)\b/.test(n); }
   else if (im) { q.intent = 'invest'; q.imode = im; }
+  else if (pm) { q.intent = 'plan'; q.pmode = pm; }
   else if (runwayW) { q.intent = 'soon'; q.soon = 'runway'; }
   else if (patW && !/\b(tren|trend|grafik|perkembangan)\b/.test(n)) {
     q.intent = 'pattern';
@@ -210,6 +222,7 @@ export function readQuestion(text: string, env: Env): Read {
 
   // ---- subject: what is left after question words, fillers, flows, periods and filters
   const raw = t;
+  if (q.intent === 'plan') t = t.replace(/\b(anggaran|budget|bujet|sisa|aman|tidak|masih|lewat|batas|kebablasan|jebol|over|target|tabungan|nabung|menabung|celengan|dana|darurat|sisihkan|disisihkan|utang|hutang|piutang|pinjaman|pinjam|ngutang|cicilan|kredit|paylater|lunas|melunasi|rasio|tercapai|terkumpul|persen|kurang|habis|kah)\b/g, ' ');
   if (q.intent === 'rank' || q.intent === 'pattern') t = t.replace(/\b(paling|boros|banyak|besar|sering|jarang|sedikit|kecil|terboros|terbesar|terbanyak|tersering|terkecil|top|ranking|peringkat|urutan|buat|untuk|hari|jam|tanggal|pola|kebiasaan|kebiasaanku|awal|tengah|pertengahan|akhir|bulan|gajian|habis|abis|setelah|sesudah|sebelum|langsung|pagi|siang|sore|malam|weekend|pekan|kerja|weekday|transaksi|pembelian|belanjaan|semua|seluruh|semuanya|lebih|hemat|dari|mana)\b/g, ' ');
   if (q.intent === 'price' || q.intent === 'compare' || q.intent === 'shops') t = t.replace(/\b(boros|hemat|daripada|naik|turun|naiknya|turunnya|kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|mahal|murah|termahal|termurah|persen|berubah|perubahan|harga|harganya|lebih|jadi|berubahnya)\b/g, ' ');
   const words = t.replace(/\b(sehari|seminggu|sebulan|harian|mingguan|bulanan|per|kali|biasanya|paling|apa|saja|kapan)\b/g, ' ')
@@ -252,6 +265,12 @@ export function readQuestion(text: string, env: Env): Read {
 
   // wallet questions name wallets, not things bought
   if (q.intent === 'wallet' || q.intent === 'invest') { q.units = []; r.unknown = []; r.alts = []; r.notes = []; }
+  // a budget is about a category (or all of them); goals and debts are picked by their names later
+  if (q.intent === 'plan') {
+    q.units = q.pmode === 'budget' ? q.units.filter((u) => u.k !== 'w') : [];
+    if (q.pmode === 'budget' && !q.units.length) q.pmode = 'budgets';
+    r.unknown = []; r.alts = []; r.notes = [];
+  }
   // ---- shops, sellers or services side by side
   if (q.intent === 'shops') readSides(q, r, raw, env.lex);
 
