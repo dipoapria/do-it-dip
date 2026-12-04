@@ -105,7 +105,7 @@ export const STOP = new Set([
   'ribu', 'juta', 'miliar', 'kemana', 'dimana', 'kenapa', 'mau', 'ingin', 'pengen', 'pingin', 'bisa', 'boleh', 'tolong',
 ]);
 /** Words often said with "-ku" / "-mu" / "-nya" ("gajiku", "saldonya"). */
-const OWNED = new Set(['gaji', 'saldo', 'uang', 'duit', 'dompet', 'tabungan', 'rekening', 'kartu', 'hp', 'motor', 'mobil', 'pengeluaran', 'pemasukan', 'belanjaan', 'jajanan', 'kos', 'cicilan', 'utang', 'hutang', 'tagihan', 'langganan', 'anggaran', 'budget', 'target', 'catatan', 'transaksi']);
+const OWNED = new Set(['investasi', 'portofolio', 'saham', 'reksadana', 'emas', 'deposito', 'obligasi', 'kripto', 'aset', 'kekayaan', 'harta', 'dividen', 'gaji', 'saldo', 'uang', 'duit', 'dompet', 'tabungan', 'rekening', 'kartu', 'hp', 'motor', 'mobil', 'pengeluaran', 'pemasukan', 'belanjaan', 'jajanan', 'kos', 'cicilan', 'utang', 'hutang', 'tagihan', 'langganan', 'anggaran', 'budget', 'target', 'catatan', 'transaksi']);
 /** Verbs that only say how the thing was bought ("makan bakso", "isi bensin"); dropped when a real subject is left. */
 export const VERBS = new Set(['makan', 'minum', 'beli', 'bayar', 'pesan', 'order', 'isi', 'ngisi', 'naik', 'nonton', 'jajan', 'belanja', 'ngopi', 'pakai', 'pake', 'kirim', 'transfer', 'tf', 'dapat', 'dapet', 'terima', 'nerima', 'langganan', 'servis', 'berobat', 'top', 'topup']);
 

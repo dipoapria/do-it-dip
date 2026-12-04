@@ -13,6 +13,9 @@ import { shopsAnswer, shopsRank } from './shops.ts';
 import { rankAnswer } from './rank.ts';
 import { patternAnswer } from './pattern.ts';
 import { walletAnswer } from './wallets.ts';
+import { investAnswer } from './assets.ts';
+import type { Asset } from '../invest.ts';
+import type { Debt } from '../plan.ts';
 import type { Wallet } from '../model.ts';
 
 export interface Row { id: string; rcpt?: string; date: string; title: string; sub: string; amt: number; type: Tx['type']; book: string; cat?: string }
@@ -25,6 +28,8 @@ export interface Answer {
   /** Side by side: one bar per shop / seller (the cheaper one marked). */
   /** Wallets with their balance (coloured rows that open the wallet). */
   wallets?: { id: string; name: string; color: string; group: string; v: number; sub?: string }[];
+  /** Investments held: value and gain (rows that open the asset). */
+  holdings?: { id: string; name: string; kind: string; color: string; v: number; gain: number; gainPct: number | null; sub?: string }[];
   bars?: { unit: string; title?: string; items: { label: string; v: number; sub?: string; best?: boolean; hot?: boolean }[] };
   chart2?: { a: { label: string; v: number[] }; b: { label: string; v: number[] }; at: number; unit: 'hari' | 'bulan'; from: [string, string] };
   /** Price per unit over time (a line with dots); k marks the two purchases compared. */
@@ -46,6 +51,8 @@ export interface SayEnv {
   walletsFull?: Wallet[];
   recon?: Record<string, { at: number; real: number; gap: number }>;
   reconLog?: { at: number; wallet: string; app: number; real: number; gap: number; kind: string }[];
+  /** For investment and net worth questions. */
+  assets?: Asset[]; debts?: Debt[];
 }
 
 const EMO: [RegExp, string][] = [
@@ -136,6 +143,7 @@ export function say(r: Read, env: SayEnv): Answer {
     case 'help': return { kind: 'chat', text: `Aku bisa jawab soal catatanmu: kapan terakhir beli sesuatu, habis berapa, berapa kali, rata-rata, sampai cari transaksi. Coba salah satu ini:`, next: starters(env, 6) };
     case 'soon': return soon(q, env);
   }
+  if (q.intent === 'invest') return investAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), assets: env.assets || [], debts: env.debts || [], wallets: env.walletsFull || [] });
   if (q.intent === 'wallet') return walletAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], book: q.book, recon: env.recon || {}, reconLog: env.reconLog || [] });
   if (q.intent === 'shops') return shopsAnswer(r, env.lex, { Hey, em, today: env.today, howBase: [scope(q, env), notes || ''].filter(Boolean) });
   if (q.intent === 'unknown' || (r.conf < 0.3 && !q.units.length)) return unknown(r, env);
@@ -317,7 +325,7 @@ function unknown(r: Read, env: SayEnv): Answer {
 }
 const SOON: Record<string, string> = {
   compare: 'membandingkan pengeluaran antarperiode (misal bulan ini vs bulan lalu)', compare2: 'membandingkan harga antartoko atau antarpenjual', why: 'menjawab “kenapa” dan kasih saran hemat', rank: 'bikin peringkat (paling besar, paling sering)',
-  money: 'anggaran, target, utang, dan investasi', runway: 'menghitung cukup nggak uangmu sampai gajian', whatif: 'hitung andai-andai', pattern: 'baca pola dan tren (hari apa, jam berapa)',
+  money: 'anggaran, target tabungan, dan utang', runway: 'menghitung cukup nggak uangmu sampai gajian', whatif: 'hitung andai-andai', pattern: 'baca pola dan tren (hari apa, jam berapa)',
 };
 function soon(q: Query, env: SayEnv): Answer {
   return { kind: 'soon', text: `Aku lagi belajar ${SOON[q.soon || ''] || 'jenis pertanyaan ini'} — bakal bisa di update berikutnya. Sementara ini aku udah bisa yang begini:`, next: starters(env, 4) };

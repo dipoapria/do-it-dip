@@ -6,7 +6,7 @@ import { resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -41,6 +41,8 @@ export interface Query {
   /** Wallets: balance (now or on a past day), one wallet's money in and out, spending per wallet, admin fees,
    *  transfers between own wallets, the balance check; wlast = "kapan terakhir …". */
   wmode?: 'balance' | 'flow' | 'rank' | 'fees' | 'transfers' | 'recon'; wlast?: boolean;
+  /** Investments: value, gain, income, maturity, last buys/sells, buy-or-sell (information only), net worth. */
+  imode?: 'value' | 'gain' | 'income' | 'maturity' | 'trades' | 'advice' | 'networth';
 }
 export interface Read {
   q: Query;
@@ -51,7 +53,7 @@ export interface Read {
   alts: { label: string; units: Unit[] }[];
   norm: string;
 }
-export interface Env extends TimeCtx { lex: Lex; book: string; books: string[] }
+export interface Env extends TimeCtx { lex: Lex; book: string; books: string[]; assetCodes?: string[] }
 
 const BOOK_NAMES: Record<string, string> = { pribadi: 'pribadi', freelance: 'freelance', usaha: 'usaha', bisnis: 'usaha', keluarga: 'keluarga' };
 /** Words that only say "money out / money in". */
@@ -131,6 +133,20 @@ export function readQuestion(text: string, env: Env): Read {
   else if (/\b(top ?up|topup|isi saldo|pindah(in)? (uang|saldo)|transfer antar ?dompet)\b/.test(n) || (/\b(transfer|tf)\b/.test(n) && q.wallets.length > 0)) wm = 'transfers';
   else if (/\bdompet (mana|apa)\b|\b(dari|pakai|pake) (dompet|rekening|e-?wallet|bank) (mana|apa)\b|\b(dompet|rekening) (yang )?paling\b/.test(n)) wm = 'rank';
   else if (moneyNow && !runwayW) wm = 'balance';
+  // investments: "nilai investasiku", "BBCA untung berapa", "dividen tahun ini", "deposito jatuh tempo", "kekayaan bersih"
+  const codeW = (env.assetCodes || []).some((c) => !!c && new RegExp(`\\b${c.toLowerCase().replace(/[^a-z0-9]/g, '')}\\b`).test(n));
+  const invW = codeW || /\b(investasi|portofolio|portfolio|porto|saham|reksadana|reksa dana|emas|logam mulia|obligasi|sbn|ori|sbr|sukuk|deposito|kripto|crypto|bitcoin|btc|ethereum|dividen|kupon)\b/.test(n);
+  let im: Query['imode'];
+  if (/\b(kekayaan( bersih)?|net ?worth|harta( bersih)?|total aset|aset bersih)\b/.test(n)) im = 'networth';
+  else if (invW) {
+    const when = /\b(kapan|terakhir|berapa kali)\b/.test(n);
+    if (/\b(bagus|layak|rekomendasi|saran|sebaiknya|mending|harus|perlu|prospek|worth)\b/.test(n) || (/\b(di)?(beli|jual|tambah|lepas|hold|tahan)\b.*\b(tidak|kah|sekarang|lagi|aja|saja)\b/.test(n) && !when)) im = 'advice';
+    else if (when && /\b(di)?(beli|jual)\b/.test(n)) im = 'trades';
+    else if (/\b(dividen|kupon|bunga|imbal hasil)\b/.test(n)) im = 'income';
+    else if (/\b(jatuh tempo|cair|tenor|berakhir)\b/.test(n)) im = 'maturity';
+    else if (/\b(untung|rugi|cuan|profit|loss|return|naik|turun)\b/.test(n)) im = 'gain';
+    else im = 'value';
+  }
   // "hari apa paling boros?", "jam berapa paling sering jajan?", "awal atau akhir bulan?", "habis gajian langsung boros?"
   const patW = /\b(hari apa|jam berapa|tanggal berapa|pola|kebiasaan|kebiasaanku)\b/.test(n)
     || /\b(awal|tengah|pertengahan|akhir) (bulan )?(atau|vs|apa|dan|sama) (awal|tengah|pertengahan|akhir)\b/.test(n)
@@ -142,6 +158,7 @@ export function readQuestion(text: string, env: Env): Read {
   // "gojek atau grab ke kantor": two named things side by side, even without "lebih murah"
   const bare = !/\b(kapan|berapa|total|habis|cari|tampilkan|terakhir|pertama|rata-rata|kali|apa saja|daftar)\b/.test(s);
   if (wm) { q.intent = 'wallet'; q.wmode = wm; q.wlast = /\b(kapan|terakhir)\b/.test(n); }
+  else if (im) { q.intent = 'invest'; q.imode = im; }
   else if (runwayW) { q.intent = 'soon'; q.soon = 'runway'; }
   else if (patW && !/\b(tren|trend|grafik|perkembangan)\b/.test(n)) {
     q.intent = 'pattern';
@@ -160,7 +177,7 @@ export function readQuestion(text: string, env: Env): Read {
   else if (/\b(kenapa|mengapa|kok bisa|penyebab|sebabnya|gimana biar|bagaimana biar|bagaimana supaya|cara hemat|tips|saran|hemat)\b/.test(s)) { q.intent = 'soon'; q.soon = 'why'; }
   else if (/\b(paling murah|paling mahal|termurah|termahal)\b/.test(s)) { q.intent = 'price'; q.price = /murah/.test(s) ? 'cheap' : 'dear'; }
   else if (/\b(paling (besar|banyak|boros|sering|mahal|murah|kecil|jarang)|terbesar|terbanyak|termahal|termurah|tersering|top \d|top|ranking|peringkat|urutan)\b/.test(s)) { q.intent = 'soon'; q.soon = 'rank'; }
-  else if (/\b(saldo|sisa uang|uang saya (ada|tinggal)|anggaran|budget|target|tabungan|utang|hutang|piutang|pinjaman|cicilan saya|investasi|saham|reksadana|deposito|emas|portofolio|porto)\b/.test(s) && !/\b(beli|bayar)\b/.test(s)) { q.intent = 'soon'; q.soon = 'money'; }
+  else if (/\b(anggaran|budget|target|tabungan|utang|hutang|piutang|pinjaman|cicilan saya)\b/.test(s) && !/\b(beli|bayar)\b/.test(s)) { q.intent = 'soon'; q.soon = 'money'; }
   else if (/\b(kalau|kalo|andai|seandainya|misal|misalnya|jika)\b.*\b(berhenti|stop|kurangi|hemat|tidak beli|nggak beli|ga beli)\b/.test(s)) { q.intent = 'soon'; q.soon = 'whatif'; }
   else if (/\b(hari apa|jam berapa|pola|kebiasaan|tren|trend|grafik|perkembangan)\b/.test(s)) { q.intent = 'soon'; q.soon = 'pattern'; }
   else if (/\b(berapa kali|berapa sering|seberapa sering|seberapa banyak kali|frekuensi|jumlah transaksi|berapa transaksi|banyaknya transaksi|sering tidak|sering nggak)\b/.test(s)) q.intent = 'count';
@@ -234,7 +251,7 @@ export function readQuestion(text: string, env: Env): Read {
   if ((q.min || q.max) && (q.intent === 'sum' || q.intent === 'profile') && !/\b(berapa|total|jumlah)\b/.test(s)) q.intent = 'list';
 
   // wallet questions name wallets, not things bought
-  if (q.intent === 'wallet') { q.units = []; r.unknown = []; r.alts = []; r.notes = []; }
+  if (q.intent === 'wallet' || q.intent === 'invest') { q.units = []; r.unknown = []; r.alts = []; r.notes = []; }
   // ---- shops, sellers or services side by side
   if (q.intent === 'shops') readSides(q, r, raw, env.lex);
 
