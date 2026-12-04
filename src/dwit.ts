@@ -2,7 +2,7 @@
 // Dwit, the assistant (UI): a floating button that can be dragged to either edge, and a chat screen that opens from
 // it. Every answer is computed on this device by src/ask; this file only draws it. The chat history stays on this
 // device (localStorage, 50 entries); the nickname is a synced setting, the rest are device settings.
-import { ask, firstQuestions, makeLex, rs } from './ask/index.ts';
+import { ask, catOfPhrase, describe, firstQuestions, makeLex, norm, rs, swapSubject } from './ask/index.ts';
 import { BOOKS, CATS } from './model.ts';
 import { BLN, HARI_P, esc, todayStr } from './format.ts';
 import * as store from './store.ts';
@@ -15,7 +15,7 @@ type Api = {
 let api: Api;
 let fab, root, body, input, pop;
 const HKEY = 'dip-dwit-v1', HMAX = 50, FS = 54;
-const D = { ctx: null, closedAt: 0, open: false, hist: null, wantNick: false, lex: null, lexRev: -1, busy: false, dragged: false, miniT: 0, fx: 0, fy: 0, tok: 0, lastDay: '' };
+const D = { fix: null, fixWait: false, ctx: null, closedAt: 0, open: false, hist: null, wantNick: false, lex: null, lexRev: -1, busy: false, dragged: false, miniT: 0, fx: 0, fy: 0, tok: 0, lastDay: '' };
 const $ = (id) => document.getElementById(id);
 const app = () => $('app');
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,7 +36,7 @@ function env() {
   return {
     today: todayStr(), lex: lex(), book: api.curBook(), books: s.books || ['pribadi'], nick: s.dwNick || '',
     wallet: (id) => api.walletName(id), bookName: (id) => (BOOKS[id] || { n: id }).n,
-    walletsFull: store.data.wallets, recon: s.recon || {}, reconLog: s.reconLog || [], assets: store.data.assets || [], debts: store.data.debts || [], goals: store.data.goals || [],
+    taught: s.dwTaught || [], walletsFull: store.data.wallets, recon: s.recon || {}, reconLog: s.reconLog || [], assets: store.data.assets || [], debts: store.data.debts || [], goals: store.data.goals || [],
     budgets: (api.curBook() === 'pribadi' ? s.budgets : s.bookBudgets?.[api.curBook()]) || {},
   };
 }
@@ -105,7 +105,12 @@ function botHTML(a, fresh = false) {
   if (a.rows?.length) det.push(`<div class="dw-rows">${a.rows.map(rowHTML).join('')}${a.more ? `<div class="dw-more">+${a.more} transaksi lainnya</div>` : ''}</div>`);
   if (a.how?.length) det.push(`<details class="dw-how"><summary><i data-lucide="list-checks"></i>Cara hitung</summary><ul>${a.how.map((h) => `<li>${rich(h)}</li>`).join('')}</ul></details>`);
   if (det.length) out.push(compact ? `<button class="dw-det" data-dw="det" aria-expanded="false"><i data-lucide="chevron-down"></i>Rincian</button><div class="dw-detail">${det.join('')}</div>` : det.join(''));
+  if (a.choose?.length) out.push(`<div class="dw-chips">${a.choose.map((c) => `<button class="dw-chip" data-dw="ask" data-q="${esc(c.ask)}" data-l="${esc(c.label)}" data-tm="${c.tm}">${esc(c.label)}</button>`).join('')}</div>`);
+  if (a.fixAlts?.length) out.push(`<div class="dw-chips">${a.fixAlts.map((c) => `<button class="dw-chip dw-alt" data-dw="ask" data-q="${esc(c.ask)}" data-l="${esc(c.label)}" data-fix="1">${esc(c.label)}</button>`).join('')}<button class="dw-chip" data-dw="fixType">Ketik maksudmu</button></div>`);
+  if (a.teach && a.teachAsk) out.push(`<div class="dw-chips dw-teach"><button class="dw-chip" data-dw="teachSave" data-t="${esc(JSON.stringify(a.teach))}">${a.teachAsk === 'remember' ? 'Ingat' : 'Simpan'}</button><button class="dw-chip dw-alt" data-dw="teachNo">${a.teachAsk === 'remember' ? 'Sekali ini saja' : 'Batal'}</button></div>`);
+  if (a.taughtList) out.push(taughtHTML());
   if (a.next?.length) out.push(`<div class="dw-chips dw-nx">${a.next.map((c) => chip(c)).join('')}</div>`);
+  if (a.asked && !['chat', 'unknown', 'soon'].includes(a.kind)) out.push(`<button class="dw-wrong" data-dw="wrong" data-q="${esc(a.asked)}" data-s="${esc(a.said || '')}">Bukan ini maksudku</button>`);
   return `<div class="dw-bot dw-k-${a.kind}${fresh ? ' dw-new' : ''}"><span class="dw-av">${FACE}</span><div class="dw-card">${out.join('')}</div></div>`;
 }
 
@@ -232,14 +237,17 @@ function scrollToLast() {
   if (reduced()) body.scrollTop = top; else body.scrollTo({ top, behavior: 'smooth' });
 }
 function syncInput() {
-  input.placeholder = D.wantNick ? 'Ketik nama panggilanmu…' : 'Tanya apa aja… mis. kapan terakhir beli bakso';
+  input.placeholder = D.wantNick ? 'Ketik nama panggilanmu…' : D.fixWait && D.fix?.said ? `Ketik maksudmu untuk “${D.fix.said}”…` : 'Tanya apa aja… mis. kapan terakhir beli bakso';
   root.querySelector('.dw-send').disabled = !input.value.trim();
 }
 
 /* ---------------- talking ---------------- */
 const CTX_MS = 30 * 60 * 1000;
-function answerFor(text) {
-  const r = ask(text, env(), D.ctx?.read || null);
+function answerFor(text, tm) {
+  const r = ask(text, env(), D.ctx?.read || null, { taughtMode: tm || undefined });
+  D.last = r;
+  r.answer.asked = r.follow || text; r.answer.said = (r.read.subj || []).join(' ');
+  if (r.answer.forget) { const e = removeTaught(r.answer.forget); if (e) api.toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); }
   if (!['chat', 'unknown', 'soon'].includes(r.answer.kind)) D.ctx = { read: r.read, at: Date.now() };
   if (r.answer.nick) { setNick(r.answer.nick); return r.answer; }
   if (D.wantNick && looksLikeName(text, r)) {
@@ -255,21 +263,73 @@ function botSays(a, q = '') {
   body.insertAdjacentHTML('beforeend', dayDiv(Date.now()) + (q ? meHTML(q, true) : '') + botHTML(a, true)); api.icons();
   remember(q, a); scrollToLast();
 }
-function send(text, label) {
+function send(text, label, opt = {}) {
   text = String(text || '').trim(); if (!text || D.busy) return;
+  // "Ketik maksudmu": a few words stand for the misread subject of the question being corrected
+  const fix = D.fix && (opt.fix || D.fixWait) ? D.fix : null;
+  if (D.fixWait && fix && !opt.fix) {
+    D.fixWait = false;
+    const probe = ask(text, env(), null);
+    if (fix.said && !(probe.read.cued && probe.read.q.units.length)) { label = label || text; text = swapSubject(norm(fix.q), fix.said.split(' '), norm(text).split(' ')); }
+  }
   const shown = (label || text).slice(0, 200);
   input.value = ''; syncInput();
   body.insertAdjacentHTML('beforeend', dayDiv(Date.now()) + meHTML(shown, true) + TYPING); scrollEnd();
   let a;
-  try { a = answerFor(text); } catch (e) { console.error(e); a = { kind: 'unknown', text: 'Waduh, aku kebingungan sama pertanyaan ini. Coba pakai kalimat lain ya.' }; }
+  try { a = answerFor(text, opt.tm); } catch (e) { console.error(e); a = { kind: 'unknown', text: 'Waduh, aku kebingungan sama pertanyaan ini. Coba pakai kalimat lain ya.' }; }
   D.busy = true;
   setTimeout(() => {
     D.busy = false;
     body.querySelector('.dw-typing')?.remove();
     body.insertAdjacentHTML('beforeend', botHTML(a, true)); api.icons();
     remember(shown, a); syncInput(); scrollToLast();
+    if (fix) { D.fix = null; if (D.last && !['chat', 'unknown', 'soon'].includes(a.kind)) offerRemember(fix.said, D.last, shown); }
   }, reduced() ? 0 : 380 + Math.min(480, text.length * 9));
 }
+
+/* ---------------- taught words: save (with the category guess for recording), forget, list ---------------- */
+function guessFor(t) {
+  if (t.kind === 'cat') {
+    if (t.sub) return { cat: t.cat, sub: t.sub };
+    const m = new Map(); for (const x of store.data.txs) if (x.cat === t.cat && x.sub) m.set(x.sub, (m.get(x.sub) || 0) + 1);
+    const top = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
+    return { cat: t.cat, sub: top ? top[0] : (CATS[t.cat]?.subs || [])[0] || '' };
+  }
+  if (t.kind === 'alias') return catOfPhrase(t.to[0], lex());
+  const gs = t.to.map((x) => catOfPhrase(x, lex())).filter(Boolean);
+  return gs.length === t.to.length && gs.every((g) => g.cat === gs[0].cat && g.sub === gs[0].sub) ? gs[0] : null;
+}
+function saveTaught(t) {
+  const list = (store.data.settings.dwTaught || []).filter((x) => x.word !== t.word);
+  const e = { ...t, src: t.src || 'ajar', at: Date.now(), learned: false };
+  // the same word also guesses the category when recording — not over a word already taught there, and not for
+  // another name of a word the notes already use ("kopi" = kopi janji jiwa must not change how "kopi" is guessed)
+  const g = guessFor(t), common = t.kind !== 'cat' && (lex().df.get(t.word) || 0) > 0;
+  if (g && g.sub && !store.data.learned[t.word] && !common) { store.learn(t.word, g.cat, g.sub); e.learned = true; }
+  store.setSetting('dwTaught', [...list, e]);
+}
+function removeTaught(word) {
+  const list = store.data.settings.dwTaught || [], e = list.find((x) => x.word === word);
+  if (!e) return null;
+  store.setSetting('dwTaught', list.filter((x) => x.word !== word));
+  if (e.learned && store.data.learned[word]) store.unlearn(word);
+  return e;
+}
+function taughtHTML() {
+  const list = (store.data.settings.dwTaught || []).slice().sort((a, b) => b.at - a.at);
+  if (!list.length) return '';
+  return `<div class="dw-taught">${list.map((t) => `<div class="dw-tg"><span>${esc(describe(t))}${t.src === 'koreksi' ? '<small>dari koreksi</small>' : ''}</span><button data-dw="teachDel" data-w="${esc(t.word)}">Hapus</button></div>`).join('')}</div>`;
+}
+/** After a correction: offer to remember what the misread word meant. */
+function offerRemember(oldWord, r, typed) {
+  const q = r.read.q, now = (r.read.subj || []).join(' ') || typed || '';
+  if (!oldWord) return;
+  const u = q.units.length === 1 && q.units[0].k !== 'w' ? q.units[0] : null;
+  const e = u ? { word: oldWord, kind: 'cat', to: [], cat: u.cat, sub: u.k === 'sub' ? u.sub : undefined, src: 'koreksi' } : { word: oldWord, kind: 'alias', to: [now], src: 'koreksi' };
+  if (!u && (!now || now === oldWord)) return;
+  botSays({ kind: 'chat', text: `Ingat untuk lain kali: ${describe(e)}?`, teach: e, teachAsk: 'remember' });
+}
+
 
 /* ---------------- menu ---------------- */
 function popHTML() {
@@ -277,6 +337,7 @@ function popHTML() {
   return `<div class="dw-pl">Tampilan jawaban</div>
     <div class="dw-seg" role="radiogroup"><button data-dw="mode" data-v="0" class="${c ? '' : 'dw-on'}" role="radio" aria-checked="${!c}">Lengkap</button><button data-dw="mode" data-v="1" class="${c ? 'dw-on' : ''}" role="radio" aria-checked="${!!c}">Ringkas</button></div>
     <button class="dw-pi" data-dw="rename"><i data-lucide="pencil"></i><span>Ganti nama panggilan${s.dwNick ? `<small>Sekarang: ${esc(s.dwNick)}</small>` : ''}</span></button>
+    <button class="dw-pi" data-dw="taughtList"><i data-lucide="pencil"></i><span>Kata yang kuajarkan<small>${(s.dwTaught || []).length} kata · ketik “X artinya Y” untuk menambah</small></span></button>
     <button class="dw-pi dw-del" data-dw="clear"><i data-lucide="trash-2"></i><span>Hapus riwayat obrolan<small>Hanya di HP ini</small></span></button>`;
 }
 function togglePop() {
@@ -381,7 +442,20 @@ export function initDwit(a: Api) {
     switch (d.dw) {
       case 'close': dwitClose(); break;
       case 'menu': togglePop(); break;
-      case 'ask': send(d.q, d.l); break;
+      case 'ask': send(d.q, d.l, { tm: d.tm, fix: !!d.fix }); break;
+      case 'teachSave': { try { saveTaught(JSON.parse(d.t)); } catch { /* broken */ } const box = b.closest('.dw-teach'); if (box) box.innerHTML = '<span class="dw-done">Tersimpan ✓</span>'; break; }
+      case 'teachNo': { const box = b.closest('.dw-teach'); if (box) box.innerHTML = '<span class="dw-done">Oke, nggak disimpan.</span>'; break; }
+      case 'teachDel': { const e = removeTaught(d.w); b.closest('.dw-tg')?.remove(); if (e) api.toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); break; }
+      case 'taughtList': closePop(); send('apa saja yang sudah kuajarkan', 'Kata yang sudah kuajarkan'); break;
+      case 'fixType': D.fixWait = true; syncInput(); input.focus(); break;
+      case 'wrong': {
+        D.fix = { q: d.q, said: d.s }; D.fixWait = true;
+        const alts = [...(b.closest('.dw-card')?.querySelectorAll('.dw-chip.dw-alt[data-q]') || [])].map((x) => ({ ask: x.dataset.q, label: x.dataset.l }));
+        // with no other readings there is nothing to pick: just ask for the meaning (the box below is already waiting)
+        botSays({ kind: 'chat', text: !d.s ? 'Maksudmu apa? Ketik pertanyaannya dengan kata lain ya.' : alts.length ? `Maksudmu yang mana? Pilih salah satu, atau ketik maksudmu untuk “${d.s}”.` : `Maksudmu “${d.s}” itu apa? Ketik di bawah ya, nanti kujawab ulang.`, fixAlts: alts });
+        syncInput(); break;
+      }
+
       case 'nick': send(`panggil aku ${d.v}`, `Panggil aku ${d.v}`); break;
       case 'nickSkip':
         store.setSetting('dwAsked', true); D.wantNick = false; refreshHero();

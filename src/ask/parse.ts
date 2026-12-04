@@ -4,9 +4,10 @@ import { norm, parseMoney, STOP, VERBS } from './text.ts';
 import { readTime, type Span, type TimeCtx } from './when.ts';
 import { resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
+import { applyTaught, asksTaughtList, readForget, readTeach, type Taught } from './teach.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'teach' | 'forget' | 'taught'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -45,6 +46,8 @@ export interface Query {
   imode?: 'value' | 'gain' | 'income' | 'maturity' | 'trades' | 'advice' | 'networth';
   /** Budgets (one category or all), savings goals, debts and money lent, the instalment ratio. */
   pmode?: 'budget' | 'budgets' | 'goal' | 'debt' | 'dsr';
+  /** Teaching: what is taught ("kopken artinya kopi kenangan"), or the word to forget. */
+  teach?: Omit<Taught, 'at'>; forget?: string;
 }
 export interface Read {
   q: Query;
@@ -57,8 +60,14 @@ export interface Read {
   /** For follow-up questions: the sentence without its time phrases (and book), the subject words as said, and
    *  whether the kind of question was said ("berapa kali") rather than guessed from what was left. */
   noTime?: string; subj?: string[]; cued?: boolean;
+  /** The question as typed; a taught word that also means something in the notes (Dwit asks which). */
+  raw?: string; clash?: Taught;
 }
-export interface Env extends TimeCtx { lex: Lex; book: string; books: string[]; assetCodes?: string[]; goalNames?: string[] }
+export interface Env extends TimeCtx {
+  lex: Lex; book: string; books: string[]; assetCodes?: string[]; goalNames?: string[];
+  /** Words taught to Dwit, and which meaning to use for one that clashes with the notes. */
+  taught?: Taught[]; taughtMode?: 'use' | 'own';
+}
 
 const BOOK_NAMES: Record<string, string> = { pribadi: 'pribadi', freelance: 'freelance', usaha: 'usaha', bisnis: 'usaha', keluarga: 'keluarga' };
 /** Words that only say "money out / money in". */
@@ -71,7 +80,7 @@ const cut = (t: string, m: RegExpMatchArray | null) => (m && m.index !== undefin
 export function readQuestion(text: string, env: Env): Read {
   const n = norm(text);
   const q: Query = { intent: 'unknown', units: [], spans: [], wallets: [], book: env.book };
-  const r: Read = { q, conf: 0, unknown: [], notes: [], alts: [], norm: n };
+  const r: Read = { q, conf: 0, unknown: [], notes: [], alts: [], norm: n, raw: text };
   if (!n) return r;
 
   // ---- conversation: nickname, greetings, thanks, who / what can you do
@@ -80,6 +89,12 @@ export function readQuestion(text: string, env: Env): Read {
     const nick = nk[1].replace(/\b(saja|ya|dong|deh|aja|yah|nih|sih|please|tolong|mulai sekarang|sekarang|seterusnya|terus)\b/g, ' ').replace(/[^a-z0-9 -]/g, ' ').replace(/\s+/g, ' ').trim();
     if (nick && nick.length <= 24) { q.intent = 'nick'; q.nick = nick.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); r.conf = 1; return r; }
   }
+  // ---- teaching: "kopken artinya kopi kenangan", "lupakan kopken", "apa saja yang sudah kuajarkan"
+  const tch = readTeach(text);
+  if (tch) { q.intent = 'teach'; q.teach = tch; r.conf = 1; return r; }
+  const fg = readForget(text);
+  if (fg) { q.intent = 'forget'; q.forget = fg; r.conf = 1; return r; }
+  if (asksTaughtList(text)) { q.intent = 'taught'; r.conf = 1; return r; }
   if (/^(hai|hay|halo|hallo|helo|hello|hi|hey|hei|pagi|siang|sore|malam|selamat (pagi|siang|sore|malam)|assalamualaikum|assalamu alaikum|permisi|woi|oi|p|tes|test|dwit)( dwit)?$/.test(n)) { q.intent = 'hello'; r.conf = 1; return r; }
   if (/^(makasih|makasi|terima kasih|trims|thanks|thank you|thx|tq|ty|mantap|mantab|sip|siap|oke|ok|okay|okey|nice|keren|good|bagus|wow|wah|oh gitu|oh begitu|paham|noted)( banget| ya| dwit| sekali| deh)*$/.test(n)) { q.intent = 'thanks'; r.conf = 1; return r; }
   if (/\b(kamu bisa apa|bisa apa saja|bisa ngapain|bisa bantu apa|cara pakai|cara pakainya|bantuan|help|contoh pertanyaan|contoh soal|bisa ditanya apa|tanya apa saja)\b/.test(n)) { q.intent = 'help'; r.conf = 1; return r; }
@@ -240,10 +255,17 @@ export function readQuestion(text: string, env: Env): Read {
   // "berapa kali ke indomaret": a place you go to
   if (!q.verb && subj.length && new RegExp(`\\bke ${subj[0]}\\b`).test(n)) q.verb = 'ke';
   r.subj = subj.slice();
+  // taught words first ("kopken" → kopi kenangan, "minimarket" → indomaret or alfamart)
+  let taughtUnits: Unit[] = [];
+  if (subj.length && env.taught?.length) {
+    const at = applyTaught(subj, env.taught, env.lex, env.taughtMode);
+    taughtUnits = at.units; subj = at.rest; if (at.clash) r.clash = at.clash;
+  }
   if (subj.length) {
     const res = resolve(subj, env.lex);
     q.units = res.units; r.unknown = res.unknown; r.notes.push(...res.notes); r.alts = res.alts;
   }
+  if (taughtUnits.length) q.units = [...taughtUnits, ...q.units];
   const u0 = q.units[0];
   if (q.verb && q.units.length === 1 && u0.k === 'w' && u0.any.length === 1) {
     const ph = q.verb + ' ' + u0.any[0], dfp = env.lex.df.get(ph) || 0, dfw = env.lex.df.get(u0.any[0]) || 0;

@@ -36,7 +36,7 @@ function onlySoft(r: Read): boolean {
   return rest.every((w) => SOFT.has(w));
 }
 /** Replace the subject words of the earlier question with new ones (or add them when it had none). */
-function swapSubject(base: string, oldSubj: string[], fresh: string[]): string {
+export function swapSubject(base: string, oldSubj: string[], fresh: string[]): string {
   const ws = words(base), old = new Set(oldSubj);
   const at = ws.findIndex((w) => old.has(w));
   if (at < 0) return tidy(base + ' ' + fresh.join(' '));

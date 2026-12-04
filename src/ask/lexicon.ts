@@ -82,6 +82,17 @@ function subNames(): Map<string, [string, string]> {
   }
   return m;
 }
+/** A category or subcategory named in words ("makan", "jajan", "kopi & minuman", "kategori belanja"), or null. */
+export function catTarget(phrase: string): { cat: string; sub?: string } | null {
+  const p = norm(phrase).replace(/^(kategori|subkategori|sub kategori|sub)\s+/, '').trim();
+  if (!p) return null;
+  if (CAT_WORDS[p]) return { cat: CAT_WORDS[p] };
+  for (const [k, c] of Object.entries(CATS)) if (!c.system && norm(c.n) === p) return { cat: k };
+  const sn = subNames().get(p);
+  if (sn) return { cat: sn[0], sub: sn[1] };
+  if (SUB_WORDS[p]) return { cat: SUB_WORDS[p][0], sub: SUB_WORDS[p][1] };
+  return null;
+}
 /** Built-in words of the category guess (dict.ts) → their subcategory. */
 let DICT_MAP: Map<string, [string, string]> | null = null;
 function dictMap(): Map<string, [string, string]> {

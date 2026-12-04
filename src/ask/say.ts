@@ -15,6 +15,7 @@ import { patternAnswer } from './pattern.ts';
 import { walletAnswer } from './wallets.ts';
 import { investAnswer } from './assets.ts';
 import { planAnswer } from './plans.ts';
+import { catOfPhrase, describe, inNotes, type Taught } from './teach.ts';
 import type { Asset } from '../invest.ts';
 import type { Debt, Goal } from '../plan.ts';
 import type { Wallet } from '../model.ts';
@@ -47,6 +48,13 @@ export interface Answer {
   nick?: string;
   /** A follow-up question, as Dwit completed it ("habis berapa buat bakso bulan lalu"). */
   follow?: string;
+  /** Something to save when the person agrees (taught in chat, or a correction to remember), how to ask, and the
+   *  word to forget / the list of taught words to show. */
+  teach?: Omit<Taught, 'at'>; teachAsk?: 'save' | 'remember'; forget?: string; taughtList?: boolean;
+  /** Questions to choose between, each with which meaning of a taught word to use. */
+  choose?: { label: string; ask: string; tm: 'use' | 'own' }[];
+  /** The question as asked and its subject words (for "Bukan ini maksudku"). */
+  asked?: string; said?: string;
 }
 export interface SayEnv {
   today: string; lex: Lex; nick: string;
@@ -60,6 +68,8 @@ export interface SayEnv {
   assets?: Asset[]; debts?: Debt[];
   /** For budget and goal questions: the book's monthly limits per category, and the savings goals. */
   budgets?: Record<string, number>; goals?: Goal[];
+  /** Words taught to Dwit. */
+  taught?: Taught[];
 }
 
 const EMO: [RegExp, string][] = [
@@ -149,11 +159,34 @@ export function say(r: Read, env: SayEnv): Answer {
     case 'who': return { kind: 'chat', text: `Aku Dwit, asisten catatan keuanganmu di Do it Dip. Aku baca catatan di HP ini, terus angkanya aku hitung sendiri — nggak ditebak.`, next: starters(env) };
     case 'help': return { kind: 'chat', text: `Aku bisa jawab soal catatanmu: kapan terakhir beli sesuatu, habis berapa, berapa kali, rata-rata, sampai cari transaksi. Coba salah satu ini:`, next: starters(env, 6) };
     case 'soon': return soon(q, env);
+    case 'teach': {
+      const t = q.teach!, notes = t.kind === 'alias' ? inNotes(t.to[0], env.lex) : t.kind === 'group' ? t.to.reduce((s, x) => s + inNotes(x, env.lex), 0) : 0;
+      const guess = t.kind === 'cat' ? { cat: t.cat!, sub: t.sub } : t.kind === 'alias' && !inNotes(t.word, env.lex) ? catOfPhrase(t.to[0], env.lex) : null;
+      const missing = t.kind === 'alias' && !notes ? ` “${t.to[0]}” belum ada di catatanmu, tapi tetap bisa disimpan.` : t.kind === 'group' ? t.to.filter((x) => !inNotes(x, env.lex)).map((x) => ` “${x}” belum ada di catatanmu.`).join('') : '';
+      const rec = guess ? ` Waktu mencatat “${t.word}”, kategorinya ikut ditebak ${CATS[guess.cat]?.n || guess.cat}${guess.sub ? ` · ${guess.sub}` : ''}.` : '';
+      const old = (env.taught || []).find((x) => x.word === t.word), same = old && describe(old) === describe(t);
+      return { kind: 'chat', text: `Oke, ${describe(t)}${notes ? ` (ada di ${notes} catatan)` : ''}.${missing}${rec}${same ? ' Ini sudah kuingat sebelumnya.' : old ? ` Ini menggantikan ajaran lama ${describe(old)}.` : ''} Simpan?`, teach: t, teachAsk: 'save' };
+    }
+    case 'forget': {
+      const old = (env.taught || []).find((x) => x.word === q.forget || x.word === norm(q.forget || ''));
+      return old ? { kind: 'chat', text: `Oke, ajaran ${describe(old)} sudah kuhapus.`, forget: old.word } : { kind: 'chat', text: `Aku nggak punya ajaran “${q.forget}”. Ketik “apa saja yang sudah kuajarkan” buat lihat daftarnya.` };
+    }
+    case 'taught': {
+      const list = env.taught || [];
+      return list.length
+        ? { kind: 'chat', text: `Kamu sudah mengajariku ${list.length} kata. Ketuk Hapus untuk melupakan; ajari lagi dengan kata yang sama untuk mengubahnya.`, taughtList: true }
+        : { kind: 'chat', text: 'Belum ada yang kamu ajarkan. Coba ketik misalnya “kopken artinya kopi kenangan”, “warung bu sri itu makan”, atau “minimarket = indomaret, alfamart”.' };
+    }
   }
   if (q.intent === 'plan') return planAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), budgets: env.budgets || {}, goals: env.goals || [], debts: env.debts || [] });
   if (q.intent === 'invest') return investAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), assets: env.assets || [], debts: env.debts || [], wallets: env.walletsFull || [] });
   if (q.intent === 'wallet') return walletAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], book: q.book, recon: env.recon || {}, reconLog: env.reconLog || [] });
   if (q.intent === 'shops') return shopsAnswer(r, env.lex, { Hey, em, today: env.today, howBase: [scope(q, env), notes || ''].filter(Boolean) });
+  // a taught word that also means something in the notes: ask which, every time
+  if (r.clash) {
+    const t = r.clash, again = r.raw || r.norm;
+    return { kind: 'chat', text: `“${t.word}” ada di catatanmu, tapi kamu juga mengajariku ${describe(t)}. Maksudmu yang mana?`, choose: [{ label: `Pakai ajaranku`, ask: again, tm: 'use' }, { label: `Semua “${t.word}” di catatan`, ask: again, tm: 'own' }] };
+  }
   if (q.intent === 'unknown' || (r.conf < 0.3 && !q.units.length)) return unknown(r, env);
   const all = select(q, env.lex);
   if (q.units.length && !all.length) return none(q, r, env);
