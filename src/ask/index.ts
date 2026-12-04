@@ -6,6 +6,7 @@ import type { Debt, Goal } from '../plan.ts';
 import { buildLex, type Lex } from './lexicon.ts';
 import { readQuestion, type Read } from './parse.ts';
 import { say, starters, type Answer, type SayEnv } from './say.ts';
+import { followUp } from './follow.ts';
 
 export type { Answer, Row } from './say.ts';
 export type { Lex } from './lexicon.ts';
@@ -30,9 +31,15 @@ export function paydays(lex: Lex): string[] {
   return [...out].sort();
 }
 
-export function ask(text: string, env: AskEnv): { read: Read; answer: Answer } {
-  const read = readQuestion(text, { today: env.today, paydays: paydays(env.lex), lex: env.lex, book: env.book, books: env.books, assetCodes: (env.assets || []).map((a) => a.code).filter(Boolean), goalNames: (env.goals || []).map((g) => g.name) });
+/** A question → its reading and answer. `prev` is the reading of the question before (for follow-ups like
+ *  "kalau bulan lalu?"): an incomplete question is completed from it, and the answer says how (`follow`). */
+export function ask(text: string, env: AskEnv, prev?: Read | null): { read: Read; answer: Answer; follow?: string } {
+  const penv = { today: env.today, paydays: paydays(env.lex), lex: env.lex, book: env.book, books: env.books, assetCodes: (env.assets || []).map((a) => a.code).filter(Boolean), goalNames: (env.goals || []).map((g) => g.name) };
+  let read = readQuestion(text, penv);
+  const full = followUp(text, read, prev || null, env.lex);
+  if (full) read = readQuestion(full, penv);
   const answer = say(read, env as SayEnv);
-  return { read, answer };
+  if (full) answer.follow = full;
+  return { read, answer, follow: full || undefined };
 }
 export const firstQuestions = (env: AskEnv, n = 4) => starters(env as SayEnv, n);

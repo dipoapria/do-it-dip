@@ -78,7 +78,7 @@ export function norm(s: string): string {
     let w = ws[i];
     if (SAME[w] !== undefined) w = SAME[w];
     // "pengeluaranku", "gajimu", "totalnya": the word without its owner
-    const own = w.match(/^([a-z]{3,}?)(ku|mu|nya)$/);
+    const own = w.match(/^([a-z-]{3,}?)(ku|mu|nya)$/);
     if (own && (STOP.has(own[1]) || VERBS.has(own[1]) || OWNED.has(own[1]))) w = own[1];
     const h = HON[w];
     if (h) {
@@ -97,6 +97,7 @@ export const words = (s: string) => norm(s).split(' ').filter(Boolean);
 export const STOP = new Set([
   'saya', 'kamu', 'dwit', 'kau', 'anda', 'dong', 'deh', 'sih', 'nih', 'ya', 'yah', 'yaa', 'kah', 'lah', 'tuh', 'kok', 'kan', 'loh', 'lho', 'wkwk', 'hehe', 'haha', 'hmm', 'eh', 'oh', 'nah', 'please', 'tolong', 'coba', 'mohon',
   'apa', 'apakah', 'ada', 'berapa', 'kapan', 'mana', 'siapa', 'gimana', 'bagaimana', 'seberapa', 'brp',
+  'kalau', 'kalo', 'klo', 'terus', 'trus', 'nah', 'oke', 'ok', 'okay',
   'yang', 'di', 'ke', 'dari', 'dengan', 'sama', 'dan', 'atau', 'ini', 'itu', 'tersebut', 'nya', 'pada', 'dalam', 'selama', 'untuk', 'buat', 'bagi', 'oleh', 'per', 'tiap', 'setiap', 'tentang', 'soal', 'masalah',
   'sudah', 'belum', 'pernah', 'lagi', 'saja', 'semua', 'seluruh', 'semuanya', 'juga', 'masih', 'baru', 'banget', 'sangat', 'paling', 'lebih', 'kurang', 'cuma', 'hanya', 'tidak', 'bukan', 'jadi', 'terus', 'kira', 'kira-kira', 'sekitar', 'kurleb', 'kisaran',
   'kali', 'terakhir', 'pertama', 'total', 'jumlah', 'habis', 'keluar', 'rata-rata', 'biasanya', 'sering', 'frekuensi', 'sekali',

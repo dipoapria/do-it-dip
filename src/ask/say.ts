@@ -45,6 +45,8 @@ export interface Answer {
   alts?: { label: string; ask: string }[];
   next?: { label: string; ask: string }[];
   nick?: string;
+  /** A follow-up question, as Dwit completed it ("habis berapa buat bakso bulan lalu"). */
+  follow?: string;
 }
 export interface SayEnv {
   today: string; lex: Lex; nick: string;

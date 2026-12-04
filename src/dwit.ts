@@ -15,7 +15,7 @@ type Api = {
 let api: Api;
 let fab, root, body, input, pop;
 const HKEY = 'dip-dwit-v1', HMAX = 50, FS = 54;
-const D = { open: false, hist: null, wantNick: false, lex: null, lexRev: -1, busy: false, dragged: false, miniT: 0, fx: 0, fy: 0, tok: 0, lastDay: '' };
+const D = { ctx: null, closedAt: 0, open: false, hist: null, wantNick: false, lex: null, lexRev: -1, busy: false, dragged: false, miniT: 0, fx: 0, fy: 0, tok: 0, lastDay: '' };
 const $ = (id) => document.getElementById(id);
 const app = () => $('app');
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -93,7 +93,7 @@ function rowHTML(r) {
     <span class="dw-ic" style="--c:${c.c}"><i data-lucide="${c.i}"></i></span><span class="dw-rm"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span><em class="m dw-t-${r.type}">${sign}${esc(rs(r.amt))}</em></button>`;
 }
 function botHTML(a, fresh = false) {
-  const compact = store.data.settings.dwCompact, out = [`<p class="dw-txt">${rich(a.text)}</p>`], det = [];
+  const compact = store.data.settings.dwCompact, out = [`${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
   const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress);
   if (big && !compact) out.push(big);
@@ -237,8 +237,10 @@ function syncInput() {
 }
 
 /* ---------------- talking ---------------- */
+const CTX_MS = 30 * 60 * 1000;
 function answerFor(text) {
-  const r = ask(text, env());
+  const r = ask(text, env(), D.ctx?.read || null);
+  if (!['chat', 'unknown', 'soon'].includes(r.answer.kind)) D.ctx = { read: r.read, at: Date.now() };
   if (r.answer.nick) { setNick(r.answer.nick); return r.answer; }
   if (D.wantNick && looksLikeName(text, r)) {
     const n = cleanName(text);
@@ -289,13 +291,14 @@ function fabCenter() { return { x: D.fx + FS / 2, y: D.fy + FS / 2 }; }
 function reach(c) { const W = app().clientWidth, H = app().clientHeight; return Math.hypot(Math.max(c.x, W - c.x), Math.max(c.y, H - c.y)) + 8; }
 export function dwitOpen() {
   if (D.open || !root) return; D.open = true; D.tok++;
+  if (D.closedAt && Date.now() - D.closedAt > CTX_MS) D.ctx = null;
   root.getAnimations?.().forEach((a) => a.cancel());
   render(); root.hidden = false; fab.classList.add('dw-gone'); vvSync(); scrollEnd();
   if (!reduced()) { const c = fabCenter(); root.animate([{ clipPath: `circle(${FS / 2}px at ${c.x}px ${c.y}px)` }, { clipPath: `circle(${reach(c)}px at ${c.x}px ${c.y}px)` }], { duration: 560, easing: 'cubic-bezier(.16,1,.3,1)' }); }
   if (finePointer()) setTimeout(() => input.focus(), 250);
 }
 function dwitClose() {
-  if (!D.open) return; D.open = false; input.blur(); closePop();
+  if (!D.open) return; D.open = false; D.closedAt = Date.now(); input.blur(); closePop();
   const tok = ++D.tok;
   const done = () => { if (tok !== D.tok) return; D.tok++; root.hidden = true; root.getAnimations?.().forEach((a) => a.cancel()); root.classList.remove('dw-kb'); root.style.cssText = ''; fab.classList.remove('dw-gone'); };
   if (reduced()) { done(); return; }
@@ -399,6 +402,7 @@ export function initDwit(a: Api) {
         break;
       }
       case 'pt': chartTap(b); break;
+      case 'edit': input.value = d.q || ''; syncInput(); input.focus(); break;
       case 'c2': chart2Tap(b); break;
       case 'det': { const open = b.classList.toggle('dw-on'); b.setAttribute('aria-expanded', String(open)); b.nextElementSibling?.classList.toggle('dw-show', open); break; }
       case 'wal': dwitClose(); api.openWallet?.(d.id); break;

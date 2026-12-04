@@ -54,6 +54,9 @@ export interface Read {
   notes: string[];
   alts: { label: string; units: Unit[] }[];
   norm: string;
+  /** For follow-up questions: the sentence without its time phrases (and book), the subject words as said, and
+   *  whether the kind of question was said ("berapa kali") rather than guessed from what was left. */
+  noTime?: string; subj?: string[]; cued?: boolean;
 }
 export interface Env extends TimeCtx { lex: Lex; book: string; books: string[]; assetCodes?: string[]; goalNames?: string[] }
 
@@ -91,6 +94,7 @@ export function readQuestion(text: string, env: Env): Read {
 
   // ---- periods
   const tm = readTime(t.trim(), env);
+  r.noTime = tm.rest.replace(/\s+/g, ' ').trim();
   q.spans = tm.spans;
   t = ' ' + tm.rest + ' ';
 
@@ -235,6 +239,7 @@ export function readQuestion(text: string, env: Env): Read {
   if (!subj.length && verbs.length) { subj = verbs.filter((v) => /^(jajan|belanja|makan|nonton|ngopi|langganan|minum|servis)$/.test(v)); if (subj.length) q.verb = undefined; }
   // "berapa kali ke indomaret": a place you go to
   if (!q.verb && subj.length && new RegExp(`\\bke ${subj[0]}\\b`).test(n)) q.verb = 'ke';
+  r.subj = subj.slice();
   if (subj.length) {
     const res = resolve(subj, env.lex);
     q.units = res.units; r.unknown = res.unknown; r.notes.push(...res.notes); r.alts = res.alts;
@@ -257,6 +262,7 @@ export function readQuestion(text: string, env: Env): Read {
   if (q.units.some((u) => u.k === 'cat' && (u.cat === 'gaji' || u.cat === 'bonus'))) q.flow = 'in';
 
   // ---- fall-backs
+  r.cued = q.intent !== 'unknown';
   if (q.intent === 'unknown') {
     if (q.units.length) q.intent = 'profile';
     else if (q.spans.length || q.flow || q.wallets.length || q.min || q.max) q.intent = q.min || q.max ? 'list' : 'sum';
