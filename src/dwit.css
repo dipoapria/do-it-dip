@@ -71,7 +71,8 @@
 .dw-big{display:flex;flex-direction:column;gap:1px;margin:10px 0 2px}
 .dw-big b{font-family:var(--f-display);font-size:34px;font-weight:800;letter-spacing:-.8px;line-height:1.05;font-variant-numeric:tabular-nums}
 .dw-big.dw-tone-in b,.dw-big.dw-tone-down b{color:var(--in)}
-.dw-big.dw-tone-up b{color:var(--out)}
+.dw-big.dw-tone-up b,.dw-big.dw-tone-bad b{color:var(--out)}
+.dw-big.dw-tone-good b{color:var(--in)}
 
 /* price chart */
 .dw-chart{margin:12px -4px 2px}
@@ -92,6 +93,19 @@
 .dw-ch-d{font:600 10px var(--f-body);fill:var(--ink-3)}
 .dw-ch-cap{min-height:17px;margin-top:2px;text-align:center;font-size:12px;font-weight:600;color:var(--ink-3)}
 .dw-ch-cap b{color:var(--ink);font-weight:800}
+/* period chart: this period solid (red when spending more, green when less), the one compared dashed */
+.dw-c2 .dw-c2-a{fill:none;stroke:var(--brand);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.dw-c2.dw-tone-bad .dw-c2-a{stroke:var(--out)}
+.dw-c2.dw-tone-good .dw-c2-a{stroke:var(--in)}
+.dw-c2 .dw-c2-b{fill:none;stroke:var(--ink-3);stroke-width:2;stroke-dasharray:4 4;stroke-linecap:round}
+.dw-c2-base{stroke:var(--line);stroke-width:1}
+.dw-c2-guide{stroke:var(--ink-3);stroke-width:1;stroke-dasharray:2 3;opacity:.7}
+.dw-c2-da{fill:var(--brand)}
+.dw-c2.dw-tone-bad .dw-c2-da{fill:var(--out)}
+.dw-c2.dw-tone-good .dw-c2-da{fill:var(--in)}
+.dw-c2-db{fill:var(--surface);stroke:var(--ink-3);stroke-width:2}
+.dw-c2-hit{fill:transparent;cursor:pointer}
+.dw-c2-lg text{font:700 10.5px var(--f-body);fill:var(--ink-2)}
 .dw-big small{font-size:12px;font-weight:600;color:var(--ink-3)}
 .dw-bot.dw-new .dw-big b{animation:dwNum .7s var(--spring) .12s both}
 @keyframes dwNum{from{opacity:0;transform:translateY(10px) scale(.9);filter:blur(4px)}}

@@ -18,6 +18,7 @@ const SAME: Record<string, string> = {
   hr: 'hari', hri: 'hari',
   tgl: 'tanggal', tg: 'tanggal', tanggl: 'tanggal',
   sy: 'saya', aku: 'saya', aq: 'saya', ak: 'saya', gw: 'saya', gue: 'saya', gua: 'saya', guwe: 'saya', ane: 'saya', ku: 'saya',
+  lbh: 'lebih', lbih: 'lebih', lebi: 'lebih', drpd: 'daripada', dibandingin: 'dibandingkan', bandingin: 'bandingkan', brs: 'boros', borosan: 'boros', hmt: 'hemat',
   yg: 'yang', dgn: 'dengan', dg: 'dengan', utk: 'untuk', ut: 'untuk', dr: 'dari', dri: 'dari', krn: 'karena', karna: 'karena',
   tdk: 'tidak', gak: 'tidak', ga: 'tidak', gk: 'tidak', nggak: 'tidak', ngga: 'tidak', enggak: 'tidak', engga: 'tidak', kagak: 'tidak',
   udh: 'sudah', udah: 'sudah', sdh: 'sudah', dah: 'sudah', blm: 'belum', belom: 'belum', blom: 'belum',

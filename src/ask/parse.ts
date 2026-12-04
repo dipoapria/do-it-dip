@@ -5,7 +5,7 @@ import { readTime, type Span, type TimeCtx } from './when.ts';
 import { resolve, type Lex, type Unit } from './lexicon.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -105,8 +105,11 @@ export function readQuestion(text: string, env: Env): Read {
   const cmpW = /\b(selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|lebih mahal|lebih murah|lebih boros|lebih hemat)\b/.test(s);
   const spendW = /\b(boros|hemat|pengeluaran|pemasukan|pendapatan|penghasilan|habis|spend|keluar|gaji|gajian|saldo|tabungan)\b/.test(s);
   // "bulan ini lebih boros dari bulan lalu?": spending against spending (2b); "telur di indomaret atau alfamart?" (2c)
-  if ((upDown || cmpW) && spendW && !priceW) { q.intent = 'soon'; q.soon = 'compare'; }
-  else if ((upDown || cmpW) && !q.spans.length && /\b(atau|vs|versus)\b/.test(s)) { q.intent = 'soon'; q.soon = 'compare2'; }
+  const adviceW = /\b(cara|tips|saran|gimana biar|bagaimana biar|bagaimana supaya|biar|supaya|agar)\b/.test(s);
+  const borosW = /\b(boros|hemat)\b/.test(s);
+  const twoSpans = q.spans.filter((x) => x.unit !== 'wd' && x.unit !== 'all' && x.unit !== 'now').length >= 2;
+  if ((upDown || cmpW || borosW) && !q.spans.length && /\b(atau|vs|versus)\b/.test(s)) { q.intent = 'soon'; q.soon = 'compare2'; }
+  else if (!priceW && !adviceW && (((upDown || cmpW) && (spendW || twoSpans)) || borosW)) q.intent = 'compare';
   else if (upDown || cmpW) { q.intent = 'price'; q.price = 'compare'; }
   else if (/\b(kenapa|mengapa|kok bisa|penyebab|sebabnya|gimana biar|bagaimana biar|bagaimana supaya|cara hemat|tips|saran|hemat)\b/.test(s)) { q.intent = 'soon'; q.soon = 'why'; }
   else if (/\b(paling murah|paling mahal|termurah|termahal)\b/.test(s)) { q.intent = 'price'; q.price = /murah/.test(s) ? 'cheap' : 'dear'; }
@@ -143,7 +146,7 @@ export function readQuestion(text: string, env: Env): Read {
   }
 
   // ---- subject: what is left after question words, fillers, flows, periods and filters
-  if (q.intent === 'price' || q.soon === 'compare' || q.soon === 'compare2') t = t.replace(/\b(naik|turun|naiknya|turunnya|kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|mahal|murah|termahal|termurah|persen|berubah|perubahan|harga|harganya|lebih|jadi|berubahnya)\b/g, ' ');
+  if (q.intent === 'price' || q.intent === 'compare' || q.soon === 'compare2') t = t.replace(/\b(boros|hemat|daripada|naik|turun|naiknya|turunnya|kenaikan|penurunan|selisih|beda|dibanding|dibandingkan|bandingkan|banding|vs|versus|mahal|murah|termahal|termurah|persen|berubah|perubahan|harga|harganya|lebih|jadi|berubahnya)\b/g, ' ');
   const words = t.replace(/\b(sehari|seminggu|sebulan|harian|mingguan|bulanan|per|kali|biasanya|paling|apa|saja|kapan)\b/g, ' ')
     .split(' ').filter((w) => w && !STOP.has(w) && !OUT_W.test(w) && !IN_W.test(w) && !/^[\d.,]+$/.test(w) && !/^(dan|atau|vs)$/.test(w));
   const verbs = words.filter((w) => VERBS.has(w));

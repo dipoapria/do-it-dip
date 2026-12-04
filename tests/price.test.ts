@@ -120,7 +120,7 @@ test('prices of things never noted are not guessed from the subcategory', () => 
   assert.match(A('harga es teh').text, /“es teh”/);
   assert.match(A('harga bensin').text, /pertalite/);   // the subcategory's own name is fine
   // comparisons of spending and of shops come in later parts
-  assert.equal(A('pengeluaran bulan ini lebih boros dari bulan lalu?').kind, 'soon');
+  assert.equal(R('pengeluaran bulan ini lebih boros dari bulan lalu?').intent, 'compare');
   assert.equal(A('telur lebih murah di indomaret atau alfamart').kind, 'soon');
   assert.equal(R('transaksi paling mahal bulan ini').soon, 'rank');
   assert.equal(R('kapan terakhir naik gojek').intent, 'last');

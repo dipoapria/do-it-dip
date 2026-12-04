@@ -92,7 +92,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = a.chart ? chartHTML(a.chart, a.tone) : '';
+  const chart = a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : '';
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -127,6 +127,46 @@ function chartHTML(c, tone) {
   return `<div class="dw-chart dw-tone-${tone || 'flat'}" data-pts="${esc(JSON.stringify(pts.map((p) => [p.d, p.v])))}" data-unit="${esc(c.unit || '')}">
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik harga${c.unit ? ' per ' + esc(c.unit) : ''}, ${n} pembelian"><path class="dw-ch-area" d="${area}"/><path class="dw-ch-line" pathLength="1" d="${line}"/>${dots}${lbl(0, 'start')}${n > 1 ? lbl(n - 1, 'end') : ''}${dates}</svg>
     <div class="dw-ch-cap">Ketuk titik untuk lihat harganya</div></div>`;
+}
+
+/* ---------------- period chart: two running totals, this period solid, the one compared dashed ---------------- */
+const WEEK = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+function c2Label(c, i, long = false) {
+  if (c.unit === 'bulan') return BLN[(Number(c.from[1].slice(5, 7)) - 1 + i) % 12];
+  if (Math.max(c.a.v.length, c.b.v.length) === 7) return long ? HARI_P[(i + 1) % 7] : WEEK[i];
+  return long ? `Hari ke-${i + 1}` : String(i + 1);
+}
+function c2Cap(c, i) {
+  const A = c.a.v, B = c.b.v;
+  const v = (arr) => (i < arr.length ? `<b class="m">${esc(rs(arr[i]))}</b>` : '–');
+  return `${esc(c2Label(c, i, true))}: ${esc(c.a.label)} ${v(A)} · ${esc(c.b.label)} ${v(B)}`;
+}
+function chart2HTML(c, tone) {
+  const A = c.a.v || [], B = c.b.v || [], n = Math.max(A.length, B.length);
+  if (n < 2) return '';
+  const W = 300, H = 132, L = 14, R = 14, T = 30, Bm = 22, f = (x) => x.toFixed(1);
+  const X = (i) => L + (W - L - R) * (i / (n - 1)), hi = Math.max(1, ...A, ...B), Y = (v) => H - Bm - (v / hi) * (H - Bm - T);
+  const path = (vs) => vs.map((v, i) => `${i ? 'L' : 'M'}${f(X(i))} ${f(Y(v))}`).join(' ');
+  const ai = A.length - 1, bi = Math.min(c.at, B.length - 1), step = (W - L - R) / (n - 1);
+  const hits = Array.from({ length: n }, (_, i) => `<rect class="dw-c2-hit" data-dw="c2" data-i="${i}" x="${f(X(i) - step / 2)}" y="0" width="${f(step)}" height="${H}"/>`).join('');
+  const lg = `<g class="dw-c2-lg"><line class="dw-c2-a" x1="${L}" y1="10" x2="${L + 16}" y2="10"/><text x="${L + 21}" y="13.5">${esc(c.a.label)}</text>`
+    + `<line class="dw-c2-b" x1="${L + 104}" y1="10" x2="${L + 120}" y2="10"/><text x="${L + 125}" y="13.5">${esc(c.b.label)}</text></g>`;
+  const axis = `<text class="dw-ch-d" x="${L}" y="${H - 6}" text-anchor="start">${esc(c2Label(c, 0))}</text><text class="dw-ch-d" x="${W - R}" y="${H - 6}" text-anchor="end">${esc(c2Label(c, n - 1))}</text>`;
+  return `<div class="dw-chart dw-c2 dw-tone-${tone || 'flat'}" data-c="${esc(JSON.stringify(c))}">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik total berjalan: ${esc(c.a.label)} dibanding ${esc(c.b.label)}">${lg}
+      <line class="dw-c2-base" x1="${L}" y1="${H - Bm}" x2="${W - R}" y2="${H - Bm}"/>
+      <path class="dw-c2-b" d="${path(B)}"/><path class="dw-ch-line dw-c2-a" pathLength="1" d="${path(A)}"/>
+      <line class="dw-c2-guide" x1="${f(X(ai))}" y1="${T - 6}" x2="${f(X(ai))}" y2="${H - Bm}"/>
+      <circle class="dw-c2-db" cx="${f(X(bi))}" cy="${f(Y(B[bi]))}" r="4"/><circle class="dw-c2-da" cx="${f(X(ai))}" cy="${f(Y(A[ai]))}" r="5"/>
+      ${axis}${hits}</svg>
+    <div class="dw-ch-cap">${c2Cap(c, Math.min(ai, bi))}</div></div>`;
+}
+function chart2Tap(rect) {
+  const box = rect.closest('.dw-c2'); if (!box) return;
+  let c; try { c = JSON.parse(box.dataset.c || '{}'); } catch { return; }
+  const i = Number(rect.dataset.i), x = Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')) / 2;
+  const g = box.querySelector('.dw-c2-guide'); if (g) { g.setAttribute('x1', x.toFixed(1)); g.setAttribute('x2', x.toFixed(1)); }
+  box.querySelector('.dw-ch-cap').innerHTML = c2Cap(c, i);
 }
 function chartTap(g) {
   const box = g.closest('.dw-chart'); if (!box) return;
@@ -319,6 +359,7 @@ export function initDwit(a: Api) {
         break;
       }
       case 'pt': chartTap(b); break;
+      case 'c2': chart2Tap(b); break;
       case 'det': { const open = b.classList.toggle('dw-on'); b.setAttribute('aria-expanded', String(open)); b.nextElementSibling?.classList.toggle('dw-show', open); break; }
       case 'row': {
         const book = d.book || 'pribadi';

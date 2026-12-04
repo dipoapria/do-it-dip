@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { norm, parseMoney, rs, dist } from '../src/ask/text.ts';
 import { readTime } from '../src/ask/when.ts';
 import { ask, firstQuestions, makeLex } from '../src/ask/index.ts';
+import { prevOf, windows } from '../src/ask/period.ts';
 import { TODAY, TXS, WALLETS } from './fixtures/ask-data.ts';
 
 const lex = makeLex(TXS, WALLETS);
@@ -196,9 +197,10 @@ test('talk: nickname, hello, thanks, help, and questions for later stages', () =
   assert.equal(A('makasih ya').read.q.intent, 'thanks');
   assert.equal(A('kamu bisa apa').read.q.intent, 'help');
   assert.equal(A('harga bakso pak budi naik berapa dibanding 3 bulan lalu').read.q.price, 'compare');
-  assert.equal(A('bulan ini lebih boros dari bulan lalu?').answer.kind, 'soon');
+  assert.equal(A('bulan ini lebih boros dari bulan lalu?').read.q.intent, 'compare');
   assert.equal(A('telur lebih murah di indomaret atau alfamart').answer.kind, 'soon');
-  assert.equal(A('kenapa bulan ini boros').answer.kind, 'soon');
+  assert.equal(A('kenapa bulan ini boros').read.q.intent, 'compare');
+  assert.equal(A('tips hemat').answer.kind, 'soon');
 });
 
 test('first questions come from the notes, without a dangling "ke" / "di"', () => {
@@ -208,4 +210,47 @@ test('first questions come from the notes, without a dangling "ke" / "di"', () =
     assert.doesNotMatch(q.label, /\b(ke|di|dari|buat|untuk|yang)\?$/, q.label);
     assert.ok(A(q.ask).answer.kind !== 'unknown', q.ask);
   }
+});
+
+test('periods compared: the same days while a period runs, the week from Monday, the month before', () => {
+  const pv = prevOf({ from: '2026-12-01', to: '2026-12-31', label: 'bulan ini', unit: 'month', anchor: TODAY });
+  assert.deepEqual([pv.from, pv.to, pv.label], ['2026-11-01', '2026-11-30', 'November']);
+  const w = windows({ from: '2026-03-01', to: '2026-03-31', label: 'bulan ini', unit: 'month', anchor: '2026-03-31' }, { from: '2026-02-01', to: '2026-02-28', label: 'Februari', unit: 'month', anchor: '2026-02-28' }, '2026-03-31');
+  assert.deepEqual([w.a.to, w.b.to, w.partial], ['2026-03-31', '2026-02-28', true]);   // February has no 29–31
+});
+
+test('this month against last month: same days, the biggest causes, last month in full', () => {
+  for (const q of ['bulan ini lebih boros dari bulan lalu?', 'bln ini lbh boros dr bln kmrn?', 'pengeluaran bulan ini vs bulan lalu', 'apakah bulan ini lebih hemat dibanding bulan lalu', 'pengeluaranku naik dibanding bulan lalu?']) {
+    const r = A(q), a = r.answer;
+    assert.equal(r.read.q.intent, 'compare', q);
+    assert.match(a.text, /bulan ini \(1–3 Des\) kamu lebih hemat 153rb \(−8,8%\) dibanding 1–3 Nov: 1,58jt vs 1,73jt/i, q);
+    assert.match(a.text, /Paling hemat di: Transportasi −168rb \(sebelumnya ada “pertamax full tank”\), Hiburan −65rb.*; yang naik: Makan & Minum \+80rb/, q);
+    assert.match(a.text, /November penuh: 6,11jt/, q);
+    assert.equal(a.big, '−8,8%', q);
+    assert.equal(a.tone, 'good', q);
+    assert.deepEqual([a.chart2?.a.v.length, a.chart2?.b.v.length, a.chart2?.at, a.chart2?.a.v[2]], [3, 30, 2, 1_580_000], q);
+  }
+  // no comparison named: also the average of the months before, on the same days
+  const b = A('boros nggak bulan ini').answer.text;
+  assert.match(b, /lebih hemat 153rb/);
+  assert.match(b, /rata-rata 3 bulan sebelumnya di hari yang sama \(617,7rb\)/);
+  assert.match(A('pengeluaran naik?').answer.text, /1–3 Des.*1–3 Nov/);
+});
+
+test('two finished months, weeks, one category, income', () => {
+  const o = A('oktober vs november').answer;
+  assert.match(o.text, /^Bulan lalu kamu lebih boros 5,89jt \(26,7x lipat\) dibanding Oktober: 6,11jt vs 229rb/);
+  assert.match(o.text, /Tanpa “beli hp baru” \(3,5jt\), selisihnya tinggal 2,38jt/);
+  assert.equal(o.big, '26,7x');
+  assert.equal(o.tone, 'bad');
+  assert.equal(o.chart2?.b.v.length, 31);
+  const w = A('minggu ini vs minggu lalu').answer.text;
+  assert.match(w, /Minggu ini \(30 Nov – 3 Des\).*dibanding 23–26 Nov/);
+  assert.match(w, /Di luar pengeluaran tetap \(sewa kos\), kamu lebih boros 85rb/);
+  assert.match(A('transport bulan lalu vs oktober').answer.text, /Transportasi bulan lalu 733rb \(10x\), Oktober 30rb \(1x\).*Servis \+450rb \(“servis motor”\)/);
+  assert.match(A('makan bulan ini vs bulan lalu').answer.text, /Makan & Minum 80rb \(4x\).*sedangkan 1–3 Nov belum ada/);
+  const i = A('pemasukan bulan ini vs bulan lalu').answer.text;
+  assert.match(i, /Gaji biasanya masuk tanggal 25, jadi belum kelihatan\. November penuh: 8,02jt/);
+  assert.match(A('pemasukan bulan lalu vs oktober').answer.text, /hampir sama \(naik 15rb, \+0,2%\)/);
+  assert.doesNotMatch(A('jajan minggu ini vs minggu lalu').answer.text, /penuh: Rp0/);
 });
