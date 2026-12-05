@@ -7,10 +7,11 @@ import { readSides } from './shops.ts';
 import { applyTaught, asksTaughtList, readForget, readTeach, type Taught } from './teach.ts';
 import { readRunway } from './runread.ts';
 import { readWhatIf } from './whatread.ts';
+import { readCommand } from './command.ts';
 import { CATS } from '../model.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'runway' | 'why' | 'whatif' | 'tip' | 'tipcfg' | 'budsug' | 'teach' | 'forget' | 'taught'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'runway' | 'why' | 'whatif' | 'tip' | 'tipcfg' | 'budsug' | 'cmd' | 'teach' | 'forget' | 'taught'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -61,6 +62,8 @@ export interface Query {
   wi?: { kind: 'cut' | 'stop' | 'part' | 'swap' | 'cook' | 'price' | 'income' | 'save' | 'debt'; freq?: { n: number; per: 'day' | 'week' | 'month' }; minus?: boolean; frac?: number; price?: number; pct?: number; abs?: number; by?: number; drop?: string; months?: number; cook?: number;
     /** Saving and debts: per month (or added to the pace), a lump sum now ('all' = pay it off), reached / paid off by (YYYY-MM), a horizon in months, interest per year. */
     amount?: number; add?: boolean; lump?: number | 'all'; until?: string; horizon?: number; rate?: number };
+  /** A command: record (the text to parse), ask whether to record, open a screen (what was said; where it goes). */
+  cmd?: { kind: 'record' | 'ask' | 'open' | 'later'; text?: string; what?: string; soft?: boolean; to?: string; id?: string; mk?: string; label?: string };
   /** "jangan sarankan kesehatan" (off) / "boleh sarankan sewa lagi" (on). */
   tipCfg?: { cat: string; on: boolean };
 }
@@ -113,6 +116,10 @@ export function readQuestion(text: string, env: Env): Read {
   // which categories Dwit may suggest cutting: "jangan sarankan kesehatan", "boleh sarankan sewa lagi"
   const tc = n.match(/^(?:tolong |please )?(jangan|nggak usah|ga usah|gak usah|tidak usah|boleh|silakan|bisa)\s+(?:sarankan|saranin|nyaranin|menyarankan|suruh)\s+(?:kurangi |ngurangin |potong |motong |hemat )?(?:kategori |di |soal |untuk |buat )?(.+?)(?:\s+(?:lagi|ya|dong|aja|saja))*$/);
   if (tc) { const c = catTarget(tc[2]); if (c) { q.intent = 'tipcfg'; q.tipCfg = { cat: c.cat, on: !/^(jangan|nggak usah|ga usah|gak usah|tidak usah)$/.test(tc[1]) }; r.conf = 1; return r; } }
+  // commands: "catat bakso 15rb", "bakso 15rb" (ask first), "buka anggaran" ("lihat …" / "ke …" only for a screen or wallet)
+  const cmd = readCommand(text, n);
+  const SCREEN = /^(beranda|home|halaman utama|utama|rekap|ringkasan|laporan|statistik|lainnya|pengaturan|setelan|setting|settings|anggaran|budget|bujet|target|tabungan|utang|hutang|pinjaman|piutang|dompet|wallet|rekening|investasi|aset|portofolio|form|catat|manual|scan|struk|foto struk|impor|import|cocokkan saldo)\b/;
+  if (cmd && (cmd.kind !== 'open' || !cmd.soft || SCREEN.test(cmd.what || '') || env.lex.wallets.some((w) => w.re.test(' ' + (cmd.what || '') + ' ') && (cmd.what || '').split(' ').length <= 3))) { q.intent = 'cmd'; q.cmd = cmd; r.conf = 1; return r; }
   if (/^(hai|hay|halo|hallo|helo|hello|hi|hey|hei|pagi|siang|sore|malam|selamat (pagi|siang|sore|malam)|assalamualaikum|assalamu alaikum|permisi|woi|oi|p|tes|test|dwit)( dwit)?$/.test(n)) { q.intent = 'hello'; r.conf = 1; return r; }
   if (/^(makasih|makasi|terima kasih|trims|thanks|thank you|thx|tq|ty|mantap|mantab|sip|siap|oke|ok|okay|okey|nice|keren|good|bagus|wow|wah|oh gitu|oh begitu|paham|noted)( banget| ya| dwit| sekali| deh)*$/.test(n)) { q.intent = 'thanks'; r.conf = 1; return r; }
   if (/\b(kamu bisa apa|bisa apa saja|bisa ngapain|bisa bantu apa|cara pakai|cara pakainya|bantuan|help|contoh pertanyaan|contoh soal|bisa ditanya apa|tanya apa saja)\b/.test(n)) { q.intent = 'help'; r.conf = 1; return r; }

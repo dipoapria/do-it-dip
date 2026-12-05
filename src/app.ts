@@ -4142,6 +4142,30 @@ export async function start() {
     openAsset: (id) => { closeSheet(true); goTab(2); later(400, () => sAsset(id)); },
     openPlan: (kind, id) => { closeSheet(true); goTab(kind === 'budget' ? 1 : 2); later(400, () => (kind === 'budget' ? sBudget() : kind === 'goal' ? sGoal(id) : sDebt(id))); },
     refresh: () => { refresh(); checkBudgets(false); },
+    // commands from Dwit: the same parser and saving as the quick-record box
+    parse: (text) => parseText(text, ctx()).map((p) => { if (p.type === 'tf') { p.note = tfNote(p); p.feeMem = store.routeFee(p.wallet, p.to); if (!(p.fee > 0) && p.feeMem) p.fee = p.feeMem; } return p; }),
+    record: (items) => {
+      const added = items.map((p) => {
+        const t = store.addTx({ date: p.date, type: p.type, cat: p.type === 'tf' ? null : p.cat, sub: p.type === 'tf' ? null : p.sub, amount: p.amount, wallet: p.wallet, to: p.type === 'tf' ? p.to : null, note: p.note, ...(p.split ? { split: p.split } : {}) });
+        if (p.type === 'tf' && p.fee > 0) { store.setFee(t.id, p.fee); if (p.feeMem == null) store.rememberFee(p.wallet, p.to, p.fee); }
+        return t;
+      });
+      markFresh(added); refresh(); return added.map((t) => t.id);
+    },
+    unrecord: (ids) => { ids.forEach((id) => store.deleteTx(id)); refresh(); },
+    openForm: (text) => { S.editId = null; S.nl = text; S.nlOv = {}; S.nlPick = null; openComposer('kalimat', innerWidth / 2, innerHeight - 90); later(80, () => { const n = $('nl'); if (n) { n.value = text; syncHL(); refreshPreview(); } }); },
+    go: (to, id, mk) => {
+      const cx = innerWidth / 2, cy = innerHeight - 90;
+      if (to === 'tab') goTab(Number(id));
+      else if (to === 'rekap') { if (mk) S.mk = mk; goTab(1); later(380, () => { renderPanel(1); icons(); }); }
+      else if (to === 'wallet') { closeSheet(true); goTab(2); later(450, () => { const el = document.querySelector(`.wcard[data-id="${id}"]`); if (el && S.wsel !== id) el.click(); }); }
+      else if (to === 'asset') { closeSheet(true); goTab(2); later(400, () => sAsset(id)); }
+      else if (to === 'budget') { closeSheet(true); goTab(1); later(400, () => sBudget()); }
+      else if (to === 'goal') { closeSheet(true); goTab(2); later(400, () => sGoal(id)); }
+      else if (to === 'debt') { closeSheet(true); goTab(2); later(400, () => sDebt(id)); }
+      else if (to === 'recon') sRecon(id ? { only: id } : {});
+      else if (to === 'form' || to === 'manual' || to === 'scan' || to === 'import') { S.editId = null; openComposer(to === 'form' ? 'kalimat' : to === 'scan' ? 'struk' : to === 'import' ? 'impor' : 'manual', cx, cy); }
+    },
   });
   // lock screen first, before anything is visible; not again right after "Perbarui" reloaded the app
   let justUpdated = false; try { justUpdated = Date.now() - Number(sessionStorage.getItem('dip-reload') || 0) < 30000; sessionStorage.removeItem('dip-reload'); } catch { /* storage blocked */ }

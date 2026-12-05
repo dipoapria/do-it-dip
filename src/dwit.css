@@ -116,6 +116,16 @@
 .dw-c2-db{fill:var(--surface);stroke:var(--ink-3);stroke-width:2}
 .dw-c2-hit{fill:transparent;cursor:pointer}
 .dw-c2-lg text{font:700 10.5px var(--f-body);fill:var(--ink-2)}
+/* recording from a sentence: the preview card */
+.dw-rec{display:flex;flex-direction:column;margin:10px 0 0;padding:4px 10px 10px;border-radius:14px;background:var(--surface-2)}
+.dw-rec-r{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px dashed color-mix(in srgb,var(--ink-3) 30%,transparent);cursor:pointer}
+.dw-rec-r:first-child{border-top:0}
+.dw-rec-r input{width:17px;height:17px;accent-color:var(--brand);flex:none}
+.dw-rec-r em{font-style:normal;font-weight:800;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dw-rec-r .dw-rm small{white-space:normal}
+.dw-rec-off{opacity:.45}
+.dw-rec-off b{text-decoration:line-through}
+.dw-rec .dw-chips{margin-top:8px;align-items:center}
 /* suggested budgets */
 .dw-bs{display:flex;flex-direction:column;margin:10px 0 0;padding:4px 12px 10px;border-radius:14px;background:var(--surface-2)}
 .dw-bs-r{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed color-mix(in srgb,var(--ink-3) 30%,transparent)}

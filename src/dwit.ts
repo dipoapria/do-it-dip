@@ -13,6 +13,10 @@ type Api = {
   openWallet?: (id: string) => void; openAsset?: (id: string) => void; openPlan?: (kind: string, id: string) => void;
   /** Redraw the app after Dwit changed something (budgets set from a suggestion). */
   refresh?: () => void;
+  /** Commands: parse a sentence like the quick-record box, save / take back what was parsed, open the record form
+   *  with a sentence, open a screen. */
+  parse?: (text: string) => any[]; record?: (items: any[]) => string[]; unrecord?: (ids: string[]) => void;
+  openForm?: (text: string) => void; go?: (to: string, id?: string, mk?: string) => void;
 };
 let api: Api;
 let fab, root, body, input, pop;
@@ -98,7 +102,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips) + budSugHTML(a.budgetSug);
+  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips) + budSugHTML(a.budgetSug) + recHTML(a.rec);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -234,6 +238,20 @@ function tipsHTML(ts) {
   return `<div class="dw-tips">${ts.map((t, i) => `<div class="dw-tip" style="--i:${i}"><div class="dw-tip-h"><b>${esc(t.title)}</b>${t.save ? `<em class="m${t.over ? ' dw-tip-over' : ''}">${t.over ? `lebih ±${esc(rs(t.save))}` : `±${esc(rs(t.save))}/bln`}</em>` : ''}</div><p>${rich(t.text)}</p>
     <div class="dw-tip-a">${t.ask ? `<button class="dw-chip" data-dw="ask" data-q="${esc(t.ask)}" data-l="${esc(t.askLabel || 'Hitung')}">${esc(t.askLabel || 'Hitung')}</button>` : ''}<button class="dw-tip-x" data-dw="tipSeen" data-k="${esc(t.key)}">Sudah tahu</button>${t.cat ? `<button class="dw-tip-x" data-dw="tipNo" data-c="${esc(t.cat)}">Jangan sarankan ${esc(CATS[t.cat]?.n || t.cat)}</button>` : ''}</div></div>`).join('')}</div>`;
 }
+/* ---------------- recording from a sentence: a preview card, strike out what is not wanted, Simpan / Ubah di form ---------------- */
+function recHTML(rc) {
+  if (!rc?.items?.length) return '';
+  if (rc.done) return `<div class="dw-rec"><span class="dw-done">Tercatat ✓ ${rc.items.length > 1 ? `${rc.items.length} transaksi` : ''}</span></div>`;
+  const row = (p, i) => {
+    const c = p.type === 'tf' ? { c: '#3D7BFF', i: 'arrow-left-right', n: 'Transfer' } : CATS[p.cat] || { c: '#94A3B8', i: 'tag', n: p.cat };
+    const where = p.type === 'tf' ? `${api.walletName(p.wallet)} → ${api.walletName(p.to)}${p.fee ? ` · admin ${rs(p.fee)}` : ''}` : `${c.n}${p.sub ? ` · ${p.sub}` : ''} · ${api.walletName(p.wallet)}`;
+    return `<label class="dw-rec-r" style="--i:${i}"><input type="checkbox" checked data-dw="recTog" data-i="${i}"><span class="dw-ic" style="--c:${c.c}"><i data-lucide="${c.i}"></i></span><span class="dw-rm"><b>${esc(p.note || c.n)}</b><small>${esc(where)} · ${esc(dayLbl(Date.parse(p.date + 'T12:00:00')))}</small></span><em class="m dw-t-${p.type}">${p.type === 'in' ? '+' : p.type === 'out' ? '−' : ''}${esc(rs(p.amount))}</em></label>`;
+  };
+  return `<div class="dw-rec" data-k="${esc(rc.k)}" data-items="${esc(JSON.stringify(rc.items))}">${rc.items.map(row).join('')}
+    <div class="dw-chips"><button class="dw-chip" data-dw="recSave">${rc.items.length > 1 ? 'Simpan semua' : 'Simpan'}</button><button class="dw-chip dw-alt" data-dw="recForm">Ubah di form</button><button class="dw-tip-x" data-dw="recNo">Batal</button></div></div>`;
+}
+/** The history entry of a preview card, to keep what happened to it. */
+const recEntry = (k) => hist().find((m) => m.a?.rec?.k === k);
 /* ---------------- suggested budgets: one row per category, and "Pasang anggaran ini" (asks first) ---------------- */
 function budSugHTML(bs) {
   if (!bs?.items?.length) return '';
@@ -337,6 +355,15 @@ function answerFor(text, tm) {
   // payday: Dwit asked for it (remember the question), or it was said (save it; the question is asked again after)
   if (r.answer.payAsk) D.payWait = r.answer.payAsk;
   if (r.answer.noTip) setNoTip(r.answer.noTip.cat, r.answer.noTip.on);
+  // a command: the app parses what to record (shown as a preview first), or opens a screen after the answer
+  if (r.answer.cmd?.kind === 'record') {
+    // several in one sentence: one line each, as the quick-record box reads them (a comma inside "1,5jt" stays)
+    r.answer.cmd.text = r.answer.cmd.text.replace(/\s*;\s*|,(?!\d)\s*/g, '\n').trim();
+    const items = (api.parse?.(r.answer.cmd.text) || []).filter((p) => p.amount > 0).map((p) => ({ type: p.type, cat: p.cat, sub: p.sub, amount: p.amount, wallet: p.wallet, to: p.to, note: p.note, date: p.date, fee: p.fee || 0, feeMem: p.feeMem ?? null, ...(p.split ? { split: p.split } : {}) }));
+    if (items.length) r.answer.rec = { k: String(Date.now()) + Math.random().toString(36).slice(2, 6), items };
+    else r.answer.text = 'Aku belum bisa membaca jumlahnya. Coba misalnya “catat bakso 15rb pakai gopay”.';
+  }
+  if (r.answer.cmd?.kind === 'open') D.openPend = r.answer.cmd;
   if (r.answer.payDay) { store.setSetting('dwPayday', r.answer.payDay); if (D.payWait) r.answer.next = undefined; }
   if (D.wantNick && looksLikeName(text, r)) {
     const n = cleanName(text);
@@ -372,6 +399,7 @@ function send(text, label, opt = {}) {
     body.insertAdjacentHTML('beforeend', botHTML(a, true)); api.icons();
     remember(shown, a); syncInput(); scrollToLast();
     if (fix) { D.fix = null; if (D.last && !['chat', 'unknown', 'soon'].includes(a.kind)) offerRemember(fix.said, D.last, shown); }
+    if (D.openPend) { const c = D.openPend; D.openPend = null; setTimeout(() => { dwitClose(); setTimeout(() => api.go?.(c.to, c.id, c.mk), 260); }, reduced() ? 0 : 650); }
     if (a.payDay && D.payWait) { const again = D.payWait; D.payWait = null; setTimeout(() => send(again), reduced() ? 0 : 500); }
   }, reduced() ? 0 : 380 + Math.min(480, text.length * 9));
 }
@@ -546,6 +574,19 @@ export function initDwit(a: Api) {
       case 'menu': togglePop(); break;
       case 'ask': send(d.q, d.l, { tm: d.tm, fix: !!d.fix }); break;
       case 'teachSave': { try { saveTaught(JSON.parse(d.t)); } catch { /* broken */ } const box = b.closest('.dw-teach'); if (box) box.innerHTML = '<span class="dw-done">Tersimpan ✓</span>'; break; }
+      case 'recTog': { const card = b.closest('.dw-rec'); const n = card.querySelectorAll('[data-dw="recTog"]:checked').length; const sv = card.querySelector('[data-dw="recSave"]'); if (sv) { sv.disabled = !n; sv.textContent = n > 1 ? `Simpan ${n}` : 'Simpan'; } b.closest('.dw-rec-r').classList.toggle('dw-rec-off', !b.checked); break; }
+      case 'recSave': {
+        const card = b.closest('.dw-rec'); let items = []; try { items = JSON.parse(card.dataset.items); } catch { break; }
+        const on = [...card.querySelectorAll('[data-dw="recTog"]')].map((x) => x.checked), pick = items.filter((_, i) => on[i]);
+        if (!pick.length || !api.record) break;
+        const ids = api.record(pick), e = recEntry(card.dataset.k);
+        if (e) { e.a.rec = { ...e.a.rec, items: pick, done: true, ids }; saveHist(); }
+        card.innerHTML = `<span class="dw-done">Tercatat ✓ ${pick.length > 1 ? `${pick.length} transaksi` : `${esc(rs(pick[0].amount))}`}</span>`;
+        api.toast(pick.length > 1 ? `${pick.length} transaksi tercatat` : `Tercatat ${rs(pick[0].amount)}`, () => { api.unrecord?.(ids); if (e) { e.a.rec = { ...e.a.rec, done: false, ids: [] }; saveHist(); } card.innerHTML = '<span class="dw-done">Dibatalkan.</span>'; });
+        break;
+      }
+      case 'recForm': { const card = b.closest('.dw-rec'), e = recEntry(card.dataset.k); const text = e?.a?.cmd?.text || ''; dwitClose(); setTimeout(() => api.openForm?.(text), 260); break; }
+      case 'recNo': { const card = b.closest('.dw-rec'); card.innerHTML = '<span class="dw-done">Oke, nggak jadi dicatat.</span>'; break; }
       case 'budSet': {
         let bs; try { bs = JSON.parse(d.b); } catch { break; }
         const list = bs.items.map((i) => `${CATS[i.cat]?.n || i.cat} ${rs(i.sug)}`).join(', ');

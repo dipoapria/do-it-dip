@@ -21,6 +21,7 @@ import { moneyAnswer, type WorthSnap } from './money.ts';
 import { whatAnswer } from './whatif.ts';
 import { tipsAnswer } from './tips.ts';
 import { budgetSugAnswer, stretchAnswer } from './stretch.ts';
+import { cmdAnswer } from './command.ts';
 import { perTx } from './rank.ts';
 import { catOfPhrase, describe, inNotes, type Taught } from './teach.ts';
 import type { Asset } from '../invest.ts';
@@ -54,6 +55,10 @@ export interface Answer {
   tips?: { key: string; cat: string; title: string; text: string; save: number; ask?: string; askLabel?: string; over?: boolean }[];
   /** Suggested budgets per category (with the current one and the 3-month average), to set with one tap. */
   budgetSug?: { book: string; items: { cat: string; now: number; avg: number; sug: number; flag?: 'tight' | 'loose' }[] };
+  /** A command for the app: record (the text, parsed and previewed by the app) or open a screen. */
+  cmd?: { kind: 'record' | 'open'; text?: string; what?: string; to?: string; id?: string; mk?: string; label?: string };
+  /** The preview of what will be recorded (filled in by the app's parser), and whether it was saved. */
+  rec?: { k: string; items: { type: string; cat: string | null; sub: string | null; amount: number; wallet: string; to: string | null; note: string; date: string; fee?: number; feeMem?: number | null; split?: unknown }[]; done?: boolean; ids?: string[] };
   /** A category to stop (on: false) or start (on: true) suggesting. */
   noTip?: { cat: string; on: boolean };
   /** A waterfall: the total before → what changed (+ up, − down) → the total now. */
@@ -199,6 +204,7 @@ export function say(r: Read, env: SayEnv): Answer {
       const old = (env.taught || []).find((x) => x.word === q.forget || x.word === norm(q.forget || ''));
       return old ? { kind: 'chat', text: `Oke, ajaran ${describe(old)} sudah kuhapus.`, forget: old.word } : { kind: 'chat', text: `Aku nggak punya ajaran “${q.forget}”. Ketik “apa saja yang sudah kuajarkan” buat lihat daftarnya.` };
     }
+    case 'cmd': return cmdAnswer(r, env.lex, { Hey, today: env.today, assets: env.assets || [], goals: env.goals || [], debts: env.debts || [] });
     case 'tipcfg': {
       const c = q.tipCfg!, name = CATS[c.cat]?.n || c.cat, has = (env.noTip || []).includes(c.cat);
       return c.on
