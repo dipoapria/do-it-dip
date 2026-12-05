@@ -123,6 +123,9 @@ export interface Settings {
   /** What the person taught Dwit (synced): another word, a category, or a group; corrections are saved here too. */
   /** Net worth saved each month (synced; overwritten each time the app opens, so the last one ≈ month end), by month. */
   nwSnap: Record<string, { d: string; cash: number; rdn: number; inv: number; recv: number; owed: number; a: Record<string, number> }>;
+  /** Categories Dwit must not suggest cutting (synced), and tips marked "Sudah tahu" by key → day (this device). */
+  dwNoTip: string[];
+  dwTipSeen: Record<string, string>;
   /** The payday the person told Dwit (synced): 1–31, 31 = the end of the month; 0 = not said. */
   dwPayday: number;
   dwTaught: { word: string; kind: 'alias' | 'cat' | 'group'; to: string[]; cat?: string; sub?: string; src?: 'ajar' | 'koreksi'; learned?: boolean; at: number }[];
@@ -131,7 +134,7 @@ export interface Settings {
   dwAsked: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwTaught: [], dwPayday: 0, nwSnap: {}, dwCompact: false, dwPos: null, dwAsked: false };
+export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwTaught: [], dwPayday: 0, nwSnap: {}, dwNoTip: [], dwTipSeen: {}, dwCompact: false, dwPos: null, dwAsked: false };
 
 import { DICT, DICT_INCOME } from './dict.ts';
 

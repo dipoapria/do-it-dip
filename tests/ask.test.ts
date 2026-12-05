@@ -201,7 +201,7 @@ test('talk: nickname, hello, thanks, help, and questions for later stages', () =
   assert.equal(A('bulan ini lebih boros dari bulan lalu?').read.q.intent, 'compare');
   assert.equal(A('telur lebih murah di indomaret atau alfamart').read.q.intent, 'shops');
   assert.equal(A('kenapa bulan ini boros').read.q.intent, 'why'); // stage 5b (tests/dwit-why.test.ts)
-  assert.equal(A('tips hemat').answer.kind, 'soon');
+  assert.equal(A('tips hemat').read.q.intent, 'tip'); // stage 5d (tests/dwit-tips.test.ts)
 });
 
 test('first questions come from the notes, without a dangling "ke" / "di"', () => {

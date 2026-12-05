@@ -38,7 +38,7 @@ function env() {
     wallet: (id) => api.walletName(id), bookName: (id) => (BOOKS[id] || { n: id }).n,
     taught: s.dwTaught || [], walletsFull: store.data.wallets, recon: s.recon || {}, reconLog: s.reconLog || [], assets: store.data.assets || [], debts: store.data.debts || [], goals: store.data.goals || [],
     budgets: (api.curBook() === 'pribadi' ? s.budgets : s.bookBudgets?.[api.curBook()]) || {},
-    rules: store.data.rules || [], payDay: s.dwPayday || 0, snaps: s.nwSnap || {},
+    rules: store.data.rules || [], payDay: s.dwPayday || 0, snaps: s.nwSnap || {}, noTip: s.dwNoTip || [], tipSeen: s.dwTipSeen || {},
   };
 }
 function hist() {
@@ -96,7 +96,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger);
+  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -225,6 +225,17 @@ function fallHTML(f) {
   rows.push(row(f.to.label, 0, f.to.v, rs(f.to.v), 'dw-wf-now', f.steps.length + 1));
   return `<div class="dw-wf" role="list" aria-label="Dari ${esc(f.from.label)} ${esc(rs(f.from.v))} ke ${esc(f.to.label)} ${esc(rs(f.to.v))}">${rows.join('')}</div>`;
 }
+/* ---------------- saving tips: one card each, a what-if to try, "Sudah tahu", "Jangan sarankan" ---------------- */
+function tipsHTML(ts) {
+  if (!ts?.length) return '';
+  return `<div class="dw-tips">${ts.map((t, i) => `<div class="dw-tip" style="--i:${i}"><div class="dw-tip-h"><b>${esc(t.title)}</b>${t.save ? `<em class="m${t.over ? ' dw-tip-over' : ''}">${t.over ? `lebih ±${esc(rs(t.save))}` : `±${esc(rs(t.save))}/bln`}</em>` : ''}</div><p>${rich(t.text)}</p>
+    <div class="dw-tip-a">${t.ask ? `<button class="dw-chip" data-dw="ask" data-q="${esc(t.ask)}" data-l="${esc(t.askLabel || 'Hitung')}">${esc(t.askLabel || 'Hitung')}</button>` : ''}<button class="dw-tip-x" data-dw="tipSeen" data-k="${esc(t.key)}">Sudah tahu</button>${t.cat ? `<button class="dw-tip-x" data-dw="tipNo" data-c="${esc(t.cat)}">Jangan sarankan ${esc(CATS[t.cat]?.n || t.cat)}</button>` : ''}</div></div>`).join('')}</div>`;
+}
+/** Stop (on: false) or start suggesting a category; synced with the backup. */
+function setNoTip(cat, on) {
+  const list = (store.data.settings.dwNoTip || []).filter((c) => c !== cat);
+  store.setSetting('dwNoTip', on ? list : [...list, cat]);
+}
 /* the small statement under it: money now, what goes out and comes in, what is left */
 function ledgerHTML(ls) {
   if (!ls?.length) return '';
@@ -306,6 +317,7 @@ function answerFor(text, tm) {
   if (r.answer.nick) { setNick(r.answer.nick); return r.answer; }
   // payday: Dwit asked for it (remember the question), or it was said (save it; the question is asked again after)
   if (r.answer.payAsk) D.payWait = r.answer.payAsk;
+  if (r.answer.noTip) setNoTip(r.answer.noTip.cat, r.answer.noTip.on);
   if (r.answer.payDay) { store.setSetting('dwPayday', r.answer.payDay); if (D.payWait) r.answer.next = undefined; }
   if (D.wantNick && looksLikeName(text, r)) {
     const n = cleanName(text);
@@ -515,6 +527,12 @@ export function initDwit(a: Api) {
       case 'menu': togglePop(); break;
       case 'ask': send(d.q, d.l, { tm: d.tm, fix: !!d.fix }); break;
       case 'teachSave': { try { saveTaught(JSON.parse(d.t)); } catch { /* broken */ } const box = b.closest('.dw-teach'); if (box) box.innerHTML = '<span class="dw-done">Tersimpan ✓</span>'; break; }
+      case 'tipSeen': { store.setSetting('dwTipSeen', { ...(store.data.settings.dwTipSeen || {}), [d.k]: todayStr() }); const box = b.closest('.dw-tip'); if (box) box.innerHTML = '<span class="dw-done">Oke, yang ini nggak kutampilkan 30 hari.</span>'; break; }
+      case 'tipNo': {
+        const name = CATS[d.c]?.n || d.c; setNoTip(d.c, false);
+        b.closest('.dw-tips')?.querySelectorAll('.dw-tip').forEach((card) => { if (card.querySelector(`[data-dw="tipNo"][data-c="${d.c}"]`)) card.innerHTML = `<span class="dw-done">Oke, ${esc(name)} nggak akan kusarankan lagi.</span>`; });
+        api.toast(`${name} nggak disarankan lagi`, () => setNoTip(d.c, true)); break;
+      }
       case 'teachNo': { const box = b.closest('.dw-teach'); if (box) box.innerHTML = '<span class="dw-done">Oke, nggak disimpan.</span>'; break; }
       case 'teachDel': { const e = removeTaught(d.w); b.closest('.dw-tg')?.remove(); if (e) api.toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); break; }
       case 'taughtList': closePop(); send('apa saja yang sudah kuajarkan', 'Kata yang sudah kuajarkan'); break;

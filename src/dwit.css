@@ -116,6 +116,17 @@
 .dw-c2-db{fill:var(--surface);stroke:var(--ink-3);stroke-width:2}
 .dw-c2-hit{fill:transparent;cursor:pointer}
 .dw-c2-lg text{font:700 10.5px var(--f-body);fill:var(--ink-2)}
+/* saving tips: one card each */
+.dw-tips{display:flex;flex-direction:column;gap:8px;margin:12px 0 2px}
+.dw-tip{padding:10px 12px;border-radius:14px;background:var(--surface-2)}
+.dw-tip-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.dw-tip-h b{font-size:13.5px;font-weight:800}
+.dw-tip-h em{font-style:normal;font-size:12.5px;font-weight:800;color:var(--in);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dw-tip-h em.dw-tip-over{color:var(--out)}
+.dw-tip p{margin:4px 0 8px;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.dw-tip-a{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.dw-tip-x{font-size:11.5px;font-weight:700;color:var(--ink-3);text-decoration:underline;text-underline-offset:2px}
+.dw-bot.dw-new .dw-tip{animation:dwRise .45s var(--out-expo) calc(.1s + var(--i) * .07s) both}
 /* "kenapa": the waterfall (each row a floating bar on one scale) */
 .dw-wf{display:flex;flex-direction:column;gap:7px;margin:12px 0 2px}
 .dw-wf-r{display:grid;grid-template-columns:minmax(0,36%) 1fr auto;align-items:center;gap:8px}
@@ -275,6 +286,6 @@
   .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
   .dw-face .dw-eyes,.dw-typing .dw-card i{animation:none}
   .dw-bot.dw-new .dw-ch-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
-  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i,.dw-bot.dw-new .dw-ldg-r,.dw-bot.dw-new .dw-wf-t i{animation:none}
+  .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i,.dw-bot.dw-new .dw-ldg-r,.dw-bot.dw-new .dw-wf-t i,.dw-bot.dw-new .dw-tip{animation:none}
   .dw-fab{transition:opacity .2s}
 }

@@ -2,7 +2,7 @@
 // with which filters), how sure Dwit is, and other readings to offer. Pure: no storage or UI.
 import { norm, parseMoney, STOP, VERBS } from './text.ts';
 import { readTime, type Span, type TimeCtx } from './when.ts';
-import { resolve, type Lex, type Unit } from './lexicon.ts';
+import { catTarget, resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
 import { applyTaught, asksTaughtList, readForget, readTeach, type Taught } from './teach.ts';
 import { readRunway } from './runread.ts';
@@ -10,7 +10,7 @@ import { readWhatIf } from './whatread.ts';
 import { CATS } from '../model.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'runway' | 'why' | 'whatif' | 'teach' | 'forget' | 'taught'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'runway' | 'why' | 'whatif' | 'tip' | 'tipcfg' | 'teach' | 'forget' | 'taught'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -61,6 +61,8 @@ export interface Query {
   wi?: { kind: 'cut' | 'stop' | 'part' | 'swap' | 'cook' | 'price' | 'income' | 'save' | 'debt'; freq?: { n: number; per: 'day' | 'week' | 'month' }; minus?: boolean; frac?: number; price?: number; pct?: number; abs?: number; by?: number; drop?: string; months?: number; cook?: number;
     /** Saving and debts: per month (or added to the pace), a lump sum now ('all' = pay it off), reached / paid off by (YYYY-MM), a horizon in months, interest per year. */
     amount?: number; add?: boolean; lump?: number | 'all'; until?: string; horizon?: number; rate?: number };
+  /** "jangan sarankan kesehatan" (off) / "boleh sarankan sewa lagi" (on). */
+  tipCfg?: { cat: string; on: boolean };
 }
 export interface Read {
   q: Query;
@@ -108,6 +110,9 @@ export function readQuestion(text: string, env: Env): Read {
   const fg = readForget(text);
   if (fg) { q.intent = 'forget'; q.forget = fg; r.conf = 1; return r; }
   if (asksTaughtList(text)) { q.intent = 'taught'; r.conf = 1; return r; }
+  // which categories Dwit may suggest cutting: "jangan sarankan kesehatan", "boleh sarankan sewa lagi"
+  const tc = n.match(/^(?:tolong |please )?(jangan|nggak usah|ga usah|gak usah|tidak usah|boleh|silakan|bisa)\s+(?:sarankan|saranin|nyaranin|menyarankan|suruh)\s+(?:kurangi |ngurangin |potong |motong |hemat )?(?:kategori |di |soal |untuk |buat )?(.+?)(?:\s+(?:lagi|ya|dong|aja|saja))*$/);
+  if (tc) { const c = catTarget(tc[2]); if (c) { q.intent = 'tipcfg'; q.tipCfg = { cat: c.cat, on: !/^(jangan|nggak usah|ga usah|gak usah|tidak usah)$/.test(tc[1]) }; r.conf = 1; return r; } }
   if (/^(hai|hay|halo|hallo|helo|hello|hi|hey|hei|pagi|siang|sore|malam|selamat (pagi|siang|sore|malam)|assalamualaikum|assalamu alaikum|permisi|woi|oi|p|tes|test|dwit)( dwit)?$/.test(n)) { q.intent = 'hello'; r.conf = 1; return r; }
   if (/^(makasih|makasi|terima kasih|trims|thanks|thank you|thx|tq|ty|mantap|mantab|sip|siap|oke|ok|okay|okey|nice|keren|good|bagus|wow|wah|oh gitu|oh begitu|paham|noted)( banget| ya| dwit| sekali| deh)*$/.test(n)) { q.intent = 'thanks'; r.conf = 1; return r; }
   if (/\b(kamu bisa apa|bisa apa saja|bisa ngapain|bisa bantu apa|cara pakai|cara pakainya|bantuan|help|contoh pertanyaan|contoh soal|bisa ditanya apa|tanya apa saja)\b/.test(n)) { q.intent = 'help'; r.conf = 1; return r; }
@@ -224,7 +229,10 @@ export function readQuestion(text: string, env: Env): Read {
   else if (whyW && invW && /\b(turun|rugi|minus|merah|anjlok|jeblok|jatuh|naik|untung|hijau|nyangkut)\b/.test(n)) mw = 'invest';
   else if (whyW && /\b(pemasukan|pemasukanku|pendapatan|pendapatanku|penghasilan|penghasilanku|gaji|gajiku)\b/.test(n) && /\b(turun|berkurang|sedikit|kecil|naik|bertambah|banyak|besar)\b/.test(n)) mw = 'income';
   else if (whyW && /\b(saldo|saldoku|uang|uangku|duit|duitku)\b/.test(n) && /\b(tinggal|sisa|segini|segitu|sedikit|dikit|tipis|menipis|kurang|kecil|turun|berkurang|habis|abis|minus)\b/.test(n)) mw = 'balance';
+  // saving tips: "gimana biar hemat?", "tips ngurangin ngopi", "saran hemat dong" (payday and budgets come in 5d-2)
+  const tipQ = /\b(gimana|bagaimana|cara|tips|tip|saran|sarannya|ide|kasih ide|bantu)\b/.test(n) && /\b(hemat|irit|berhemat|ngurangin|mengurangi|kurangi|nggak boros|tidak boros|ga boros|gak boros|engga boros)\b/.test(n) && !/\b(gajian|akhir bulan|anggaran|budget|bujet)\b/.test(n);
   if (wiQ) { q.intent = 'whatif'; q.wi = wiQ; }
+  else if (tipQ) q.intent = 'tip';
   else if (mw) { q.intent = 'why'; q.why = mw; q.whyDir = /\b(naik|bertambah|banyak|besar|untung|hijau)\b/.test(n) && !/\b(turun|berkurang|rugi|minus)\b/.test(n) ? 'up' : 'down'; }
   else if (whyW && !whyNot && (whySpend || whyBudget)) { q.intent = 'why'; q.why = whyBudget ? 'budget' : 'spend'; q.whyDir = /\b(turun|hemat|irit|berkurang|sedikit|kecil)\b/.test(n) && !/\b(boros|naik|banyak|bengkak|jebol)\b/.test(n) ? 'down' : 'up'; }
   else if (wm) { q.intent = 'wallet'; q.wmode = wm; q.wlast = /\b(kapan|terakhir)\b/.test(n); }
@@ -286,6 +294,7 @@ export function readQuestion(text: string, env: Env): Read {
     if (q.wi?.kind === 'swap') t = /\S/.test(t.split(/\b(?:ganti|diganti|pindah)\b/)[0].replace(/\b(kalau|kalo|klo|kl|andai|andaikan|seandainya|misal|misalnya|jika|umpama|gimana|bagaimana)\b/g, '')) ? t.split(/\b(?:ganti|diganti|pindah)\b/)[0] : t.replace(/^.*?\b(?:ganti|diganti|pindah)\s+(?:ke |jadi |dengan )?(\S+).*$/, ' $1 ');
     t = t.replace(/\b(?:untuk|buat|ke) (?:target|tabungan)\b.*$/, ' ').replace(/%/g, ' ').replace(/\b[\d.,]+\s*(?:x|kali|persen|rb|ribu|k|jt|juta)?\b/g, ' ').replace(/\b(kalau|kalo|klo|kl|andai|andaikan|seandainya|misal|misalnya|jika|umpama|gimana|bagaimana|cuma|hanya|cukup|maksimal|maks|berhenti|stop|setop|nggak|gak|ga|tidak|tak|enggak|tanpa|libur|puasa|kurangi|kurangin|dikurangi|ngurangin|mengurangi|ganti|diganti|pindah|jadi|menjadi|dengan|sekali|kali|seminggu|sebulan|sehari|setahun|per|tiap|setiap|minggu|bulan|hari|tahun|harga|harganya|naik|turun|mahal|murah|persen|hemat|berapa|dapat|dapet|masak|sendiri|biaya|daripada|setengah|separuh|separo|sepertiga|seperempat|satu|dua|tiga|empat|lima|enam|tujuh|lagi|aja|saja|sih|ya|dong|untuk|target|uangku|aku|saya|ku)\b/g, ' ');
   }
+  if (q.intent === 'tip') t = t.replace(/\b(gimana|bagaimana|cara|tips|tip|saran|sarannya|ide|kasih|bantu|biar|supaya|agar|hemat|irit|berhemat|ngurangin|mengurangi|kurangi|nggak|tidak|ga|gak|engga|boros|dong|sih|ya|nih|aku|saya|dwit|buat|untuk|yang|lebih|bisa|mau)\b/g, ' ');
   if (q.intent === 'why') t = t.replace(/\b(kenapa|mengapa|knp|napa|kok|penyebab|penyebabnya|sebab|sebabnya|gara-gara|alasannya|bikin|membuat|menyebabkan|boros|naik|banyak|besar|gede|bengkak|membengkak|mahal|tinggi|jebol|habis|abis|over|lewat|meningkat|bertambah|turun|hemat|irit|berkurang|sedikit|kecil|cepat|banget|sekali|bgt|lebih|anggaran|budget|bujet|dari|dibanding|dibandingkan|daripada|biasanya|segini|gini|begini|terus|sih|ya|nih|tuh|aku|saya|ku|bisa)\b/g, ' ');
   if (q.intent === 'plan') t = t.replace(/\b(anggaran|budget|bujet|sisa|aman|tidak|masih|lewat|batas|kebablasan|jebol|over|target|tabungan|nabung|menabung|celengan|dana|darurat|sisihkan|disisihkan|utang|hutang|piutang|pinjaman|pinjam|ngutang|cicilan|kredit|paylater|lunas|melunasi|rasio|tercapai|terkumpul|persen|kurang|habis|kah)\b/g, ' ');
   if (q.intent === 'rank' || q.intent === 'pattern') t = t.replace(/\b(paling|boros|banyak|besar|sering|jarang|sedikit|kecil|terboros|terbesar|terbanyak|tersering|terkecil|top|ranking|peringkat|urutan|buat|untuk|hari|jam|tanggal|pola|kebiasaan|kebiasaanku|awal|tengah|pertengahan|akhir|bulan|gajian|habis|abis|setelah|sesudah|sebelum|langsung|pagi|siang|sore|malam|weekend|pekan|kerja|weekday|transaksi|pembelian|belanjaan|semua|seluruh|semuanya|lebih|hemat|dari|mana)\b/g, ' ');

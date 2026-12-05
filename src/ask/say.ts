@@ -19,6 +19,7 @@ import { runwayAnswer } from './runway.ts';
 import { whyAnswer } from './why.ts';
 import { moneyAnswer, type WorthSnap } from './money.ts';
 import { whatAnswer } from './whatif.ts';
+import { tipsAnswer } from './tips.ts';
 import { perTx } from './rank.ts';
 import { catOfPhrase, describe, inNotes, type Taught } from './teach.ts';
 import type { Asset } from '../invest.ts';
@@ -48,6 +49,10 @@ export interface Answer {
   proj?: { pts: number[]; from: string; end: string; endLabel: string; marks: { i: number; label: string; kind: 'in' | 'out' }[] };
   /** Money now, what goes out and comes in, and what is left (a small statement). */
   ledger?: { label: string; sub?: string; v: number; kind: 'start' | 'out' | 'in' | 'end' }[];
+  /** Saving tips: one card each, with the saving per month and a what-if to try. */
+  tips?: { key: string; cat: string; title: string; text: string; save: number; ask?: string; askLabel?: string; over?: boolean }[];
+  /** A category to stop (on: false) or start (on: true) suggesting. */
+  noTip?: { cat: string; on: boolean };
   /** A waterfall: the total before → what changed (+ up, − down) → the total now. */
   fall?: { from: { label: string; v: number }; steps: { label: string; v: number }[]; to: { label: string; v: number }; good?: 'up' | 'down' };
   rows?: Row[]; more?: number;
@@ -88,6 +93,8 @@ export interface SayEnv {
   rules?: Rule[]; payDay?: number;
   /** Saved monthly net worth records, by month. */
   snaps?: Record<string, WorthSnap>;
+  /** Saving tips: categories not to suggest, and tips marked "Sudah tahu" (key → day). */
+  noTip?: string[]; tipSeen?: Record<string, string>;
 }
 
 const EMO: [RegExp, string][] = [
@@ -189,6 +196,12 @@ export function say(r: Read, env: SayEnv): Answer {
       const old = (env.taught || []).find((x) => x.word === q.forget || x.word === norm(q.forget || ''));
       return old ? { kind: 'chat', text: `Oke, ajaran ${describe(old)} sudah kuhapus.`, forget: old.word } : { kind: 'chat', text: `Aku nggak punya ajaran “${q.forget}”. Ketik “apa saja yang sudah kuajarkan” buat lihat daftarnya.` };
     }
+    case 'tipcfg': {
+      const c = q.tipCfg!, name = CATS[c.cat]?.n || c.cat, has = (env.noTip || []).includes(c.cat);
+      return c.on
+        ? { kind: 'chat', text: has ? `Oke, ${name} boleh kusarankan lagi.` : `${name} memang boleh kusarankan kok.`, noTip: c }
+        : { kind: 'chat', text: has ? `${name} memang sudah nggak kusarankan.` : `Oke, ${name} nggak akan kusarankan lagi. Ketik “boleh sarankan ${name.toLowerCase()} lagi” kalau berubah pikiran.`, noTip: c };
+    }
     case 'taught': {
       const list = env.taught || [];
       return list.length
@@ -196,7 +209,8 @@ export function say(r: Read, env: SayEnv): Answer {
         : { kind: 'chat', text: 'Belum ada yang kamu ajarkan. Coba ketik misalnya “kopken artinya kopi kenangan”, “warung bu sri itu makan”, atau “minimarket = indomaret, alfamart”.' };
     }
   }
-  if (q.intent === 'whatif') return whatAnswer(r, env.lex, perTx(q, env.lex, false), { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), what: vs || subj, goals: env.goals || [], debts: env.debts || [], rows: (hs, n) => rows(hs, env, n),
+  if (q.intent === 'tip') return tipsAnswer(r, env.lex, perTx(q, env.lex, false), { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), what: vs || subj, rules: env.rules || [], noTip: env.noTip || [], seen: env.tipSeen || {} });
+  if (q.intent === 'whatif') return whatAnswer(r, env.lex, perTx(q, env.lex, false), { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), what: [q.verb, ...(r.subj || [])].filter(Boolean).join(' ') || vs || subj, goals: env.goals || [], debts: env.debts || [], rows: (hs, n) => rows(hs, env, n),
     runway: { Hey, today: env.today, howBase: [], wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0 } });
   if (q.intent === 'why' && q.why && !['spend', 'budget'].includes(q.why)) return moneyAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], assets: env.assets || [], debts: env.debts || [], goals: env.goals || [], snaps: env.snaps || {}, rows: (hs, n) => rows(hs, env, n) });
   if (q.intent === 'runway') return runwayAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0 });

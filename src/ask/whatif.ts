@@ -277,7 +277,7 @@ export function whatAnswer(r: Read, lex: Lex, hs: Hit[], kit: WhatKit): Answer {
   }
 
   // a thing bought is "beli …" ("kopi" → beli kopi); a habit verb stays ("ngopi", "jajan")
-  const what = !kit.what ? 'itu' : /^(ngopi|jajan|makan|minum|belanja|nonton|langganan|beli|bayar|isi|naik|pesan|order|servis|ke)\b/.test(kit.what) ? kit.what : `beli ${kit.what}`;
+  const what = !kit.what ? 'itu' : /^(ngopi|jajan|makan|minum|belanja|nonton|langganan|beli|bayar|isi|naik|pesan|order|servis|ke)\b/.test(kit.what) ? kit.what : /^(gojek|goride|gocar|grab|grabbike|grabcar|ojol|ojek|maxim|taksi|taxi|bus|busway|kereta|krl|mrt|lrt|angkot)\b/.test(kit.what) ? `naik ${kit.what}` : `beli ${kit.what}`;
   if (!q.units.length && wi.kind !== 'cook') return { kind: 'chat', text: `Kebiasaan yang mana nih? Misalnya “kalau ngopi cuma 2x seminggu” atau “kalau berhenti jajan sebulan”.`, how };
   // cooking: the meals bought it replaces (the subject said, else meals eaten out)
   const meals = wi.kind === 'cook' && !q.units.length ? hs.filter((h) => h.t.cat === 'makan' && /^(Makan|Pesan antar)$/.test(h.t.sub || '') && !GROCERY.test(norm(h.t.note || ''))) : hs;
