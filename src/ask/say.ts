@@ -18,6 +18,8 @@ import { planAnswer } from './plans.ts';
 import { runwayAnswer } from './runway.ts';
 import { whyAnswer } from './why.ts';
 import { moneyAnswer, type WorthSnap } from './money.ts';
+import { whatAnswer } from './whatif.ts';
+import { perTx } from './rank.ts';
 import { catOfPhrase, describe, inNotes, type Taught } from './teach.ts';
 import type { Asset } from '../invest.ts';
 import type { Debt, Goal } from '../plan.ts';
@@ -194,6 +196,7 @@ export function say(r: Read, env: SayEnv): Answer {
         : { kind: 'chat', text: 'Belum ada yang kamu ajarkan. Coba ketik misalnya “kopken artinya kopi kenangan”, “warung bu sri itu makan”, atau “minimarket = indomaret, alfamart”.' };
     }
   }
+  if (q.intent === 'whatif') return whatAnswer(r, env.lex, perTx(q, env.lex, false), { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), what: vs || subj, goals: env.goals || [], debts: env.debts || [], rows: (hs, n) => rows(hs, env, n) });
   if (q.intent === 'why' && q.why && !['spend', 'budget'].includes(q.why)) return moneyAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], assets: env.assets || [], debts: env.debts || [], goals: env.goals || [], snaps: env.snaps || {}, rows: (hs, n) => rows(hs, env, n) });
   if (q.intent === 'runway') return runwayAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0 });
   if (q.intent === 'plan') return planAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), budgets: env.budgets || {}, goals: env.goals || [], debts: env.debts || [] });

@@ -6,10 +6,11 @@ import { resolve, type Lex, type Unit } from './lexicon.ts';
 import { readSides } from './shops.ts';
 import { applyTaught, asksTaughtList, readForget, readTeach, type Taught } from './teach.ts';
 import { readRunway } from './runread.ts';
+import { readWhatIf } from './whatread.ts';
 import { CATS } from '../model.ts';
 
 export type Intent =
-  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'runway' | 'why' | 'teach' | 'forget' | 'taught'
+  | 'last' | 'first' | 'sum' | 'count' | 'avg' | 'list' | 'dates' | 'profile' | 'price' | 'compare' | 'shops' | 'rank' | 'pattern' | 'wallet' | 'invest' | 'plan' | 'runway' | 'why' | 'whatif' | 'teach' | 'forget' | 'taught'
   | 'hello' | 'thanks' | 'help' | 'who' | 'nick' | 'soon' | 'unknown';
 export type Flow = 'out' | 'in';
 
@@ -56,6 +57,8 @@ export interface Query {
   until?: 'eom' | number; cost?: number; costWhat?: string; tenor?: number; payDay?: number;
   /** "Kenapa": spending up or down (overall, one category, one thing), or a budget; which way was asked. */
   why?: 'spend' | 'budget' | 'where' | 'balance' | 'income' | 'worth' | 'invest'; whyDir?: 'up' | 'down';
+  /** What-if: cut a habit (to so many times, stop, a part, a cheaper one, cooking instead), a price or income change. */
+  wi?: { kind: 'cut' | 'stop' | 'part' | 'swap' | 'cook' | 'price' | 'income'; freq?: { n: number; per: 'day' | 'week' | 'month' }; minus?: boolean; frac?: number; price?: number; pct?: number; abs?: number; by?: number; drop?: string; months?: number; cook?: number };
 }
 export interface Read {
   q: Query;
@@ -118,6 +121,8 @@ export function readQuestion(text: string, env: Env): Read {
   // ---- runway: "cukup nggak sampai gajian?", "kalau beli sepatu 500rb masih aman?", "kapan gajian?", "gajianku tanggal 28"
   const rw = readRunway(n);
   if (rw) { q.intent = 'runway'; Object.assign(q, rw); r.conf = 0.9; r.cued = true; return r; }
+  // ---- what-if: "kalau ngopi cuma 2x seminggu", "kalau harga bensin naik 20%", "kalau gaji naik 10%" (the subject is read below)
+  const wiQ = readWhatIf(n);
 
   // ---- periods
   const tm = readTime(t.trim(), env);
@@ -217,7 +222,8 @@ export function readQuestion(text: string, env: Env): Read {
   else if (whyW && invW && /\b(turun|rugi|minus|merah|anjlok|jeblok|jatuh|naik|untung|hijau|nyangkut)\b/.test(n)) mw = 'invest';
   else if (whyW && /\b(pemasukan|pemasukanku|pendapatan|pendapatanku|penghasilan|penghasilanku|gaji|gajiku)\b/.test(n) && /\b(turun|berkurang|sedikit|kecil|naik|bertambah|banyak|besar)\b/.test(n)) mw = 'income';
   else if (whyW && /\b(saldo|saldoku|uang|uangku|duit|duitku)\b/.test(n) && /\b(tinggal|sisa|segini|segitu|sedikit|dikit|tipis|menipis|kurang|kecil|turun|berkurang|habis|abis|minus)\b/.test(n)) mw = 'balance';
-  if (mw) { q.intent = 'why'; q.why = mw; q.whyDir = /\b(naik|bertambah|banyak|besar|untung|hijau)\b/.test(n) && !/\b(turun|berkurang|rugi|minus)\b/.test(n) ? 'up' : 'down'; }
+  if (wiQ) { q.intent = 'whatif'; q.wi = wiQ; }
+  else if (mw) { q.intent = 'why'; q.why = mw; q.whyDir = /\b(naik|bertambah|banyak|besar|untung|hijau)\b/.test(n) && !/\b(turun|berkurang|rugi|minus)\b/.test(n) ? 'up' : 'down'; }
   else if (whyW && !whyNot && (whySpend || whyBudget)) { q.intent = 'why'; q.why = whyBudget ? 'budget' : 'spend'; q.whyDir = /\b(turun|hemat|irit|berkurang|sedikit|kecil)\b/.test(n) && !/\b(boros|naik|banyak|bengkak|jebol)\b/.test(n) ? 'down' : 'up'; }
   else if (wm) { q.intent = 'wallet'; q.wmode = wm; q.wlast = /\b(kapan|terakhir)\b/.test(n); }
   else if (im) { q.intent = 'invest'; q.imode = im; }
@@ -242,7 +248,6 @@ export function readQuestion(text: string, env: Env): Read {
   else if (/\b(paling murah|paling mahal|termurah|termahal)\b/.test(s)) { q.intent = 'price'; q.price = /murah/.test(s) ? 'cheap' : 'dear'; }
   else if (/\b(paling (besar|banyak|boros|sering|mahal|murah|kecil|jarang)|terbesar|terbanyak|termahal|termurah|tersering|top \d|top|ranking|peringkat|urutan)\b/.test(s)) { q.intent = 'soon'; q.soon = 'rank'; }
   else if (/\b(anggaran|budget|target|tabungan|utang|hutang|piutang|pinjaman|cicilan saya)\b/.test(s) && !/\b(beli|bayar)\b/.test(s)) { q.intent = 'soon'; q.soon = 'money'; }
-  else if (/\b(kalau|kalo|andai|seandainya|misal|misalnya|jika)\b.*\b(berhenti|stop|kurangi|hemat|tidak beli|nggak beli|ga beli)\b/.test(s)) { q.intent = 'soon'; q.soon = 'whatif'; }
   else if (/\b(hari apa|jam berapa|pola|kebiasaan|tren|trend|grafik|perkembangan)\b/.test(s)) { q.intent = 'soon'; q.soon = 'pattern'; }
   else if (/\b(berapa kali|berapa sering|seberapa sering|seberapa banyak kali|frekuensi|jumlah transaksi|berapa transaksi|banyaknya transaksi|sering tidak|sering nggak)\b/.test(s)) q.intent = 'count';
   else if (/\brata-rata\b/.test(s) && priceW) { q.intent = 'price'; q.price = 'avg'; }
@@ -274,6 +279,11 @@ export function readQuestion(text: string, env: Env): Read {
 
   // ---- subject: what is left after question words, fillers, flows, periods and filters
   const raw = t;
+  if (q.intent === 'whatif') {
+    // a cheaper one: the habit is what comes before "ganti", else the first word after it ("ganti kopi sachet 5rb" → kopi)
+    if (q.wi?.kind === 'swap') t = /\S/.test(t.split(/\b(?:ganti|diganti|pindah)\b/)[0].replace(/\b(kalau|kalo|klo|kl|andai|andaikan|seandainya|misal|misalnya|jika|umpama|gimana|bagaimana)\b/g, '')) ? t.split(/\b(?:ganti|diganti|pindah)\b/)[0] : t.replace(/^.*?\b(?:ganti|diganti|pindah)\s+(?:ke |jadi |dengan )?(\S+).*$/, ' $1 ');
+    t = t.replace(/\b(?:untuk|buat|ke) (?:target|tabungan)\b.*$/, ' ').replace(/%/g, ' ').replace(/\b[\d.,]+\s*(?:x|kali|persen|rb|ribu|k|jt|juta)?\b/g, ' ').replace(/\b(kalau|kalo|klo|kl|andai|andaikan|seandainya|misal|misalnya|jika|umpama|gimana|bagaimana|cuma|hanya|cukup|maksimal|maks|berhenti|stop|setop|nggak|gak|ga|tidak|tak|enggak|tanpa|libur|puasa|kurangi|kurangin|dikurangi|ngurangin|mengurangi|ganti|diganti|pindah|jadi|menjadi|dengan|sekali|kali|seminggu|sebulan|sehari|setahun|per|tiap|setiap|minggu|bulan|hari|tahun|harga|harganya|naik|turun|mahal|murah|persen|hemat|berapa|dapat|dapet|masak|sendiri|biaya|daripada|setengah|separuh|separo|sepertiga|seperempat|satu|dua|tiga|empat|lima|enam|tujuh|lagi|aja|saja|sih|ya|dong|untuk|target|uangku|aku|saya|ku)\b/g, ' ');
+  }
   if (q.intent === 'why') t = t.replace(/\b(kenapa|mengapa|knp|napa|kok|penyebab|penyebabnya|sebab|sebabnya|gara-gara|alasannya|bikin|membuat|menyebabkan|boros|naik|banyak|besar|gede|bengkak|membengkak|mahal|tinggi|jebol|habis|abis|over|lewat|meningkat|bertambah|turun|hemat|irit|berkurang|sedikit|kecil|cepat|banget|sekali|bgt|lebih|anggaran|budget|bujet|dari|dibanding|dibandingkan|daripada|biasanya|segini|gini|begini|terus|sih|ya|nih|tuh|aku|saya|ku|bisa)\b/g, ' ');
   if (q.intent === 'plan') t = t.replace(/\b(anggaran|budget|bujet|sisa|aman|tidak|masih|lewat|batas|kebablasan|jebol|over|target|tabungan|nabung|menabung|celengan|dana|darurat|sisihkan|disisihkan|utang|hutang|piutang|pinjaman|pinjam|ngutang|cicilan|kredit|paylater|lunas|melunasi|rasio|tercapai|terkumpul|persen|kurang|habis|kah)\b/g, ' ');
   if (q.intent === 'rank' || q.intent === 'pattern') t = t.replace(/\b(paling|boros|banyak|besar|sering|jarang|sedikit|kecil|terboros|terbesar|terbanyak|tersering|terkecil|top|ranking|peringkat|urutan|buat|untuk|hari|jam|tanggal|pola|kebiasaan|kebiasaanku|awal|tengah|pertengahan|akhir|bulan|gajian|habis|abis|setelah|sesudah|sebelum|langsung|pagi|siang|sore|malam|weekend|pekan|kerja|weekday|transaksi|pembelian|belanjaan|semua|seluruh|semuanya|lebih|hemat|dari|mana)\b/g, ' ');
@@ -327,6 +337,8 @@ export function readQuestion(text: string, env: Env): Read {
 
   // wallet questions name wallets, not things bought
   if (q.intent === 'wallet' || q.intent === 'invest') { q.units = []; r.unknown = []; r.alts = []; r.notes = []; }
+  // what-if: an income change has no subject; a goal named ("untuk target liburan") is picked by name later
+  if (q.intent === 'whatif') { if (q.wi?.kind === 'income') q.units = []; r.unknown = r.unknown.filter((w) => !(env.goalNames || []).some((g) => norm(g).includes(w))); r.alts = []; }
   // money questions are about the wallets, not things bought (income keeps a source: "kenapa gaji turun")
   if (q.intent === 'why' && q.why && !['spend', 'budget'].includes(q.why)) {
     q.units = q.why === 'income' ? q.units.filter((u) => u.k !== 'w' && !!CATS[u.cat]?.inc) : [];

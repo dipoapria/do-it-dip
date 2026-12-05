@@ -82,6 +82,10 @@ export function followUp(raw: string, r: Read, prev: Read | null, lex: Lex): str
     return tidy(b);
   };
 
+  // after a what-if: "kalau sekali seminggu?", "kalau berhenti?" keep the habit talked about
+  if (prev.q.intent === 'whatif' && r.q.intent === 'whatif' && !r.q.units.length && subj.length && r.q.wi && !['income', 'cook'].includes(r.q.wi.kind)) {
+    return tidy(/^(kalau|kalo|klo|andai|seandainya|misal|misalnya|jika)\b/.test(n) ? n.replace(/^(\S+)/, `$1 ${subj.join(' ')}`) : `kalau ${subj.join(' ')} ${n}`);
+  }
   // "kenapa?", "kok bisa?" after a comparison, a total or a budget: why that changed
   if (/^(kenapa|mengapa|kok|kok bisa|kenapa ya|kenapa gitu|kok gitu|kok bisa gitu|kok bisa begitu|kenapa bisa|kok banyak|kok gede|penyebabnya apa|apa penyebabnya)( (ya|sih|tuh|bisa|gitu|begitu))*$/.test(n)) {
     if (prev.q.intent === 'plan' && (prev.q.pmode === 'budget' || prev.q.pmode === 'budgets')) return tidy(`kenapa anggaran ${subj.join(' ')} jebol`);
