@@ -20,6 +20,7 @@ import { whyAnswer } from './why.ts';
 import { moneyAnswer, type WorthSnap } from './money.ts';
 import { whatAnswer } from './whatif.ts';
 import { tipsAnswer } from './tips.ts';
+import { budgetSugAnswer, stretchAnswer } from './stretch.ts';
 import { perTx } from './rank.ts';
 import { catOfPhrase, describe, inNotes, type Taught } from './teach.ts';
 import type { Asset } from '../invest.ts';
@@ -51,6 +52,8 @@ export interface Answer {
   ledger?: { label: string; sub?: string; v: number; kind: 'start' | 'out' | 'in' | 'end' }[];
   /** Saving tips: one card each, with the saving per month and a what-if to try. */
   tips?: { key: string; cat: string; title: string; text: string; save: number; ask?: string; askLabel?: string; over?: boolean }[];
+  /** Suggested budgets per category (with the current one and the 3-month average), to set with one tap. */
+  budgetSug?: { book: string; items: { cat: string; now: number; avg: number; sug: number; flag?: 'tight' | 'loose' }[] };
   /** A category to stop (on: false) or start (on: true) suggesting. */
   noTip?: { cat: string; on: boolean };
   /** A waterfall: the total before → what changed (+ up, − down) → the total now. */
@@ -213,7 +216,9 @@ export function say(r: Read, env: SayEnv): Answer {
   if (q.intent === 'whatif') return whatAnswer(r, env.lex, perTx(q, env.lex, false), { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), what: [q.verb, ...(r.subj || [])].filter(Boolean).join(' ') || vs || subj, goals: env.goals || [], debts: env.debts || [], rows: (hs, n) => rows(hs, env, n),
     runway: { Hey, today: env.today, howBase: [], wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0 } });
   if (q.intent === 'why' && q.why && !['spend', 'budget'].includes(q.why)) return moneyAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], assets: env.assets || [], debts: env.debts || [], goals: env.goals || [], snaps: env.snaps || {}, rows: (hs, n) => rows(hs, env, n) });
+  if (q.intent === 'runway' && q.rmode === 'stretch') return stretchAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0, noTip: env.noTip || [] });
   if (q.intent === 'runway') return runwayAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0 });
+  if (q.intent === 'budsug') return budgetSugAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), budgets: env.budgets || {} });
   if (q.intent === 'plan') return planAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), budgets: env.budgets || {}, goals: env.goals || [], debts: env.debts || [] });
   if (q.intent === 'invest') return investAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), assets: env.assets || [], debts: env.debts || [], wallets: env.walletsFull || [] });
   if (q.intent === 'wallet') return walletAnswer(r, env.lex, { Hey, today: env.today, howBase: [scope(q, env)].filter(Boolean), wallets: env.walletsFull || [], book: q.book, recon: env.recon || {}, reconLog: env.reconLog || [] });

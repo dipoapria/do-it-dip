@@ -11,6 +11,8 @@ type Api = {
   icons: () => void; toast: (msg: string, undo?: () => void) => void;
   openTx: (id: string) => void; openRcpt: (id: string) => void; walletName: (id: string) => string; curBook: () => string;
   openWallet?: (id: string) => void; openAsset?: (id: string) => void; openPlan?: (kind: string, id: string) => void;
+  /** Redraw the app after Dwit changed something (budgets set from a suggestion). */
+  refresh?: () => void;
 };
 let api: Api;
 let fab, root, body, input, pop;
@@ -96,7 +98,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips);
+  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips) + budSugHTML(a.budgetSug);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -110,6 +112,7 @@ function botHTML(a, fresh = false) {
   if (a.fixAlts?.length) out.push(`<div class="dw-chips">${a.fixAlts.map((c) => `<button class="dw-chip dw-alt" data-dw="ask" data-q="${esc(c.ask)}" data-l="${esc(c.label)}" data-fix="1">${esc(c.label)}</button>`).join('')}<button class="dw-chip" data-dw="fixType">Ketik maksudmu</button></div>`);
   if (a.teach && a.teachAsk) out.push(`<div class="dw-chips dw-teach"><button class="dw-chip" data-dw="teachSave" data-t="${esc(JSON.stringify(a.teach))}">${a.teachAsk === 'remember' ? 'Ingat' : 'Simpan'}</button><button class="dw-chip dw-alt" data-dw="teachNo">${a.teachAsk === 'remember' ? 'Sekali ini saja' : 'Batal'}</button></div>`);
   if (a.taughtList) out.push(taughtHTML());
+  if (a.confirm && fresh) out.push('<div class="dw-chips dw-teach"><button class="dw-chip" data-dw="budYes">Ya, pasang</button><button class="dw-chip dw-alt" data-dw="budNo">Batal</button></div>');
   if (a.next?.length) out.push(`<div class="dw-chips dw-nx">${a.next.map((c) => chip(c)).join('')}</div>`);
   if (a.asked && !['chat', 'unknown', 'soon'].includes(a.kind)) out.push(`<button class="dw-wrong" data-dw="wrong" data-q="${esc(a.asked)}" data-s="${esc(a.said || '')}">Bukan ini maksudku</button>`);
   return `<div class="dw-bot dw-k-${a.kind}${fresh ? ' dw-new' : ''}"><span class="dw-av">${FACE}</span><div class="dw-card">${out.join('')}</div></div>`;
@@ -230,6 +233,22 @@ function tipsHTML(ts) {
   if (!ts?.length) return '';
   return `<div class="dw-tips">${ts.map((t, i) => `<div class="dw-tip" style="--i:${i}"><div class="dw-tip-h"><b>${esc(t.title)}</b>${t.save ? `<em class="m${t.over ? ' dw-tip-over' : ''}">${t.over ? `lebih ±${esc(rs(t.save))}` : `±${esc(rs(t.save))}/bln`}</em>` : ''}</div><p>${rich(t.text)}</p>
     <div class="dw-tip-a">${t.ask ? `<button class="dw-chip" data-dw="ask" data-q="${esc(t.ask)}" data-l="${esc(t.askLabel || 'Hitung')}">${esc(t.askLabel || 'Hitung')}</button>` : ''}<button class="dw-tip-x" data-dw="tipSeen" data-k="${esc(t.key)}">Sudah tahu</button>${t.cat ? `<button class="dw-tip-x" data-dw="tipNo" data-c="${esc(t.cat)}">Jangan sarankan ${esc(CATS[t.cat]?.n || t.cat)}</button>` : ''}</div></div>`).join('')}</div>`;
+}
+/* ---------------- suggested budgets: one row per category, and "Pasang anggaran ini" (asks first) ---------------- */
+function budSugHTML(bs) {
+  if (!bs?.items?.length) return '';
+  const tag = (i) => (i.flag === 'tight' ? '<em class="dw-bs-t">terlalu ketat</em>' : i.flag === 'loose' ? '<em class="dw-bs-l">cukup longgar</em>' : '');
+  return `<div class="dw-bs">${bs.items.map((i, k) => `<div class="dw-bs-r" style="--i:${k}"><span class="dw-bs-n"><b>${esc(CATS[i.cat]?.n || i.cat)}</b><small>biasanya ${esc(rs(i.avg))}${i.now ? ` · sekarang ${esc(rs(i.now))}` : ''} ${tag(i)}</small></span><b class="m">${esc(rs(i.sug))}</b></div>`).join('')}
+    <button class="dw-chip dw-bs-set" data-dw="budSet" data-b="${esc(JSON.stringify(bs))}">Pasang anggaran ini</button></div>`;
+}
+/** Set suggested budgets in the book they were made for (after the person confirmed); undoable. */
+function setBudgets(bs) {
+  const s = store.data.settings, own = bs.book === 'pribadi';
+  const before = { ...((own ? s.budgets : s.bookBudgets?.[bs.book]) || {}) }, next = { ...before };
+  for (const i of bs.items) next[i.cat] = i.sug;
+  const save = (b) => (own ? store.setSetting('budgets', b) : store.setSetting('bookBudgets', { ...(store.data.settings.bookBudgets || {}), [bs.book]: b }));
+  save(next); api.refresh?.();
+  api.toast(`${bs.items.length} anggaran dipasang`, () => { save(before); api.refresh?.(); });
 }
 /** Stop (on: false) or start suggesting a category; synced with the backup. */
 function setNoTip(cat, on) {
@@ -527,6 +546,16 @@ export function initDwit(a: Api) {
       case 'menu': togglePop(); break;
       case 'ask': send(d.q, d.l, { tm: d.tm, fix: !!d.fix }); break;
       case 'teachSave': { try { saveTaught(JSON.parse(d.t)); } catch { /* broken */ } const box = b.closest('.dw-teach'); if (box) box.innerHTML = '<span class="dw-done">Tersimpan ✓</span>'; break; }
+      case 'budSet': {
+        let bs; try { bs = JSON.parse(d.b); } catch { break; }
+        const list = bs.items.map((i) => `${CATS[i.cat]?.n || i.cat} ${rs(i.sug)}`).join(', ');
+        const repl = bs.items.filter((i) => i.now && i.now !== i.sug).length;
+        D.budPend = bs;
+        botSays({ kind: 'chat', text: `Pasang ${bs.items.length} anggaran bulanan ini${bs.book !== 'pribadi' ? ` di buku ${(BOOKS[bs.book] || { n: bs.book }).n}` : ''}? ${list}.${repl ? ` ${repl} anggaran yang sudah ada akan diganti.` : ''}`, confirm: true }, 'Pasang anggaran ini');
+        break;
+      }
+      case 'budYes': { const bs = D.budPend; D.budPend = null; const box = b.closest('.dw-chips'); if (box) box.innerHTML = '<span class="dw-done">Sudah dipasang ✓</span>'; if (bs) setBudgets(bs); break; }
+      case 'budNo': { D.budPend = null; const box = b.closest('.dw-chips'); if (box) box.innerHTML = '<span class="dw-done">Oke, nggak jadi.</span>'; break; }
       case 'tipSeen': { store.setSetting('dwTipSeen', { ...(store.data.settings.dwTipSeen || {}), [d.k]: todayStr() }); const box = b.closest('.dw-tip'); if (box) box.innerHTML = '<span class="dw-done">Oke, yang ini nggak kutampilkan 30 hari.</span>'; break; }
       case 'tipNo': {
         const name = CATS[d.c]?.n || d.c; setNoTip(d.c, false);

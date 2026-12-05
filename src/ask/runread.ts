@@ -63,6 +63,8 @@ export function readRunway(n: string): RQ | null {
   }
   const hold = /\b(cukup|bertahan|tahan|aman|kuat|nyampe|nyampai)\b/.test(n);
   const money = /\b(uang|duit|saldo|dana)(ku|nya| saya| aku)?\b/.test(n);
+  // "gimana biar cukup sampai gajian?": how to make it last (stage 5d-2)
+  if (hold && (until || money) && /\b(gimana|bagaimana|cara|tips|saran|sarannya|biar|supaya|agar|ide)\b/.test(n)) return { rmode: 'stretch', ...target() };
   if (hold && (until || money)) { const t = target(); return { rmode: t.until ? 'until' : 'payday', ...t }; }
   return null;
 }

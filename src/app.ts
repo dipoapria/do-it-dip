@@ -4141,6 +4141,7 @@ export async function start() {
     openWallet: (id) => { closeSheet(true); goTab(2); later(450, () => { const el = document.querySelector(`.wcard[data-id="${id}"]`); if (el && S.wsel !== id) el.click(); }); },
     openAsset: (id) => { closeSheet(true); goTab(2); later(400, () => sAsset(id)); },
     openPlan: (kind, id) => { closeSheet(true); goTab(kind === 'budget' ? 1 : 2); later(400, () => (kind === 'budget' ? sBudget() : kind === 'goal' ? sGoal(id) : sDebt(id))); },
+    refresh: () => { refresh(); checkBudgets(false); },
   });
   // lock screen first, before anything is visible; not again right after "Perbarui" reloaded the app
   let justUpdated = false; try { justUpdated = Date.now() - Number(sessionStorage.getItem('dip-reload') || 0) < 30000; sessionStorage.removeItem('dip-reload'); } catch { /* storage blocked */ }

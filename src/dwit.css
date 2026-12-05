@@ -116,6 +116,18 @@
 .dw-c2-db{fill:var(--surface);stroke:var(--ink-3);stroke-width:2}
 .dw-c2-hit{fill:transparent;cursor:pointer}
 .dw-c2-lg text{font:700 10.5px var(--f-body);fill:var(--ink-2)}
+/* suggested budgets */
+.dw-bs{display:flex;flex-direction:column;margin:10px 0 0;padding:4px 12px 10px;border-radius:14px;background:var(--surface-2)}
+.dw-bs-r{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed color-mix(in srgb,var(--ink-3) 30%,transparent)}
+.dw-bs-r:first-child{border-top:0}
+.dw-bs-n{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.dw-bs-n b{font-size:12.5px;font-weight:700}
+.dw-bs-n small{font-size:10.5px;color:var(--ink-3);font-weight:600}
+.dw-bs-n em{font-style:normal;font-weight:800}
+.dw-bs-t{color:var(--out)}
+.dw-bs-l{color:var(--sun)}
+.dw-bs-r>b{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dw-bs-set{align-self:flex-start;margin-top:8px}
 /* saving tips: one card each */
 .dw-tips{display:flex;flex-direction:column;gap:8px;margin:12px 0 2px}
 .dw-tip{padding:10px 12px;border-radius:14px;background:var(--surface-2)}

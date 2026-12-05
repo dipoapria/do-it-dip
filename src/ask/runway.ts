@@ -111,7 +111,7 @@ export function findPayday(today: string, txs: Tx[], rules: Rule[], book: string
 /* ---------------- the plan: money, what goes out and comes in, day by day ---------------- */
 
 interface Flow { date: string; label: string; v: number; kind: 'bill' | 'debt' | 'fixed' | 'in' | 'buy'; cat?: string | null; late?: boolean }
-interface Plan {
+export interface Plan {
   days: number; eff: number; tf: number;
   cash: number; set: number; money: number; rdn: number; rdnNames: string[];
   flows: Flow[]; outs: number; ins: number;
@@ -125,7 +125,7 @@ const named = (text: string, name: string) => {
   return own.length ? own.some(has) : ws.length > 0 && ws.every(has);
 };
 
-function makePlan(kit: RunwayKit, lex: Lex, book: string, end: string, o: { salary?: Payday | null; budgets?: boolean; buy?: { v: number; label: string; cat?: string | null } } = {}): Plan {
+export function makePlan(kit: RunwayKit, lex: Lex, book: string, end: string, o: { salary?: Payday | null; budgets?: boolean; buy?: { v: number; label: string; cat?: string | null } } = {}): Plan {
   const today = kit.today, all = lex.docs.map((d) => d.t), bt = all.filter((t) => book === 'all' || bookOf(t.book) === book);
   const days = Math.max(0, daysFrom(today, end));
   // money: the everyday wallets as on Beranda, less what is set aside for savings goals; securities cash apart
@@ -262,7 +262,7 @@ function ledgerOf(p: Plan, today: string, endLabel: string, withFlex = true): Le
   if (withFlex) rows.push({ label: `Perkiraan sisa ${endLabel}`, v: ab(p.end), kind: 'end' });
   return rows;
 }
-function reserveText(p: Plan, goals: Goal[]): string {
+export function reserveText(p: Plan, goals: Goal[]): string {
   const parts: string[] = [];
   if (p.set > 0) { const g = goals.filter((x) => !x.done && x.log.reduce((s, e) => s + e.amount, 0) > 0).map((x) => x.name); parts.push(`${rs(p.set)} yang disisihkan untuk target${g.length === 1 ? ` ${g[0]}` : ''}`); }
   if (p.rdn >= 1000) parts.push(`kas ${p.rdnNames.join(', ')} ${rs(p.rdn)}`);
