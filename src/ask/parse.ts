@@ -58,7 +58,9 @@ export interface Query {
   /** "Kenapa": spending up or down (overall, one category, one thing), or a budget; which way was asked. */
   why?: 'spend' | 'budget' | 'where' | 'balance' | 'income' | 'worth' | 'invest'; whyDir?: 'up' | 'down';
   /** What-if: cut a habit (to so many times, stop, a part, a cheaper one, cooking instead), a price or income change. */
-  wi?: { kind: 'cut' | 'stop' | 'part' | 'swap' | 'cook' | 'price' | 'income'; freq?: { n: number; per: 'day' | 'week' | 'month' }; minus?: boolean; frac?: number; price?: number; pct?: number; abs?: number; by?: number; drop?: string; months?: number; cook?: number };
+  wi?: { kind: 'cut' | 'stop' | 'part' | 'swap' | 'cook' | 'price' | 'income' | 'save' | 'debt'; freq?: { n: number; per: 'day' | 'week' | 'month' }; minus?: boolean; frac?: number; price?: number; pct?: number; abs?: number; by?: number; drop?: string; months?: number; cook?: number;
+    /** Saving and debts: per month (or added to the pace), a lump sum now ('all' = pay it off), reached / paid off by (YYYY-MM), a horizon in months, interest per year. */
+    amount?: number; add?: boolean; lump?: number | 'all'; until?: string; horizon?: number; rate?: number };
 }
 export interface Read {
   q: Query;
@@ -122,7 +124,7 @@ export function readQuestion(text: string, env: Env): Read {
   const rw = readRunway(n);
   if (rw) { q.intent = 'runway'; Object.assign(q, rw); r.conf = 0.9; r.cued = true; return r; }
   // ---- what-if: "kalau ngopi cuma 2x seminggu", "kalau harga bensin naik 20%", "kalau gaji naik 10%" (the subject is read below)
-  const wiQ = readWhatIf(n);
+  const wiQ = readWhatIf(n, env.today);
 
   // ---- periods
   const tm = readTime(t.trim(), env);
@@ -338,7 +340,7 @@ export function readQuestion(text: string, env: Env): Read {
   // wallet questions name wallets, not things bought
   if (q.intent === 'wallet' || q.intent === 'invest') { q.units = []; r.unknown = []; r.alts = []; r.notes = []; }
   // what-if: an income change has no subject; a goal named ("untuk target liburan") is picked by name later
-  if (q.intent === 'whatif') { if (q.wi?.kind === 'income') q.units = []; r.unknown = r.unknown.filter((w) => !(env.goalNames || []).some((g) => norm(g).includes(w))); r.alts = []; }
+  if (q.intent === 'whatif') { if (q.wi && ['income', 'save', 'debt'].includes(q.wi.kind)) { q.units = []; r.unknown = []; } r.unknown = r.unknown.filter((w) => !(env.goalNames || []).some((g) => norm(g).includes(w))); r.alts = []; }
   // money questions are about the wallets, not things bought (income keeps a source: "kenapa gaji turun")
   if (q.intent === 'why' && q.why && !['spend', 'budget'].includes(q.why)) {
     q.units = q.why === 'income' ? q.units.filter((u) => u.k !== 'w' && !!CATS[u.cat]?.inc) : [];

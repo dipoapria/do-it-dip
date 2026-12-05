@@ -83,7 +83,9 @@ export function followUp(raw: string, r: Read, prev: Read | null, lex: Lex): str
   };
 
   // after a what-if: "kalau sekali seminggu?", "kalau berhenti?" keep the habit talked about
-  if (prev.q.intent === 'whatif' && r.q.intent === 'whatif' && !r.q.units.length && subj.length && r.q.wi && !['income', 'cook'].includes(r.q.wi.kind)) {
+  // (only habits: a saving or debt what-if stands on its own)
+  const habit = (k?: string) => !!k && ['cut', 'stop', 'part', 'swap', 'price'].includes(k);
+  if (prev.q.intent === 'whatif' && r.q.intent === 'whatif' && !r.q.units.length && subj.length && habit(prev.q.wi?.kind) && habit(r.q.wi?.kind)) {
     return tidy(/^(kalau|kalo|klo|andai|seandainya|misal|misalnya|jika)\b/.test(n) ? n.replace(/^(\S+)/, `$1 ${subj.join(' ')}`) : `kalau ${subj.join(' ')} ${n}`);
   }
   // "kenapa?", "kok bisa?" after a comparison, a total or a budget: why that changed

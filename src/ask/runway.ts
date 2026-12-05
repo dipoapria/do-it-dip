@@ -283,6 +283,14 @@ const chartOf = (p: Plan, today: string, endLabel: string, end: string) => ({
   marks: p.flows.filter((f) => f.v >= Math.max(50_000, p.daily)).slice(0, 6).map((f) => ({ i: daysFrom(today, f.date) + 1, label: f.label, kind: (f.kind === 'in' ? 'in' : 'out') as 'in' | 'out' })),
 });
 
+/** What is left at payday without and with an extra amount paid today (for "sisihkan 2jt sekarang", "kubayar 2jt"). */
+export function spareAfter(kit: RunwayKit, lex: Lex, book: string, extra: number): { pay: Payday; before: number; after: number; tight: boolean } | null {
+  const pay = findPayday(kit.today, lex.docs.map((d) => d.t), kit.rules, book, kit.payDay);
+  if (!pay || pay.date <= kit.today) return null;
+  const a = makePlan(kit, lex, book, pay.date), b = makePlan(kit, lex, book, pay.date, { buy: { v: extra, label: 'sekaligus' } });
+  return { pay, before: a.end, after: b.end, tight: b.tight };
+}
+
 /** The answer to a runway question (the Query's `rmode` says which). */
 export function runwayAnswer(r: Read, lex: Lex, kit: RunwayKit): Answer {
   const q = r.q, today = kit.today, mode = q.rmode || 'payday', all = lex.docs.map((d) => d.t);

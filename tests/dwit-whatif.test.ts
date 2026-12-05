@@ -82,3 +82,58 @@ test('follow-ups keep the habit; a goal can be named', () => {
   // without a change said, "kalau ngopi?" is not a what-if (it is the usual profile of the habit)
   assert.equal(ask('kalau ngopi?', env).read.q.intent, 'profile');
 });
+
+/* ---------------- stage 5c-2: saving toward a goal, paying a debt faster ---------------- */
+const two = { ...env, goals: [...GOALS, { id: 'g2', name: 'Liburan Bali', icon: 'plane', color: '#3D8BFF', target: 5_000_000, deadline: '2027-06-30', log: [{ date: '2026-11-01', amount: 1_000_000 }], done: false, createdAt: 0 }] };
+
+test('reading saving and debt what-ifs', () => {
+  const R = (q: string) => readWhatIf(q, TODAY);
+  assert.deepEqual(R('kalau nabung 1jt/bulan, kapan dana darurat tercapai'), { kind: 'save', rate: undefined, amount: 1_000_000, add: undefined, horizon: undefined, until: undefined });
+  assert.deepEqual(R('nabung 500rb tiap bulan setahun dapat berapa'), { kind: 'save', rate: undefined, amount: 500_000, add: undefined, horizon: 12, until: undefined });
+  assert.equal(R('nabung 500rb tiap bulan 6 bulan dapat berapa')?.horizon, 6);
+  assert.deepEqual(R('kalau mau dana darurat tercapai juni 2027 nabung berapa'), { kind: 'save', rate: undefined, until: '2027-06' });
+  assert.deepEqual(R('kalau sekarang kusisihkan 2jt ke dana darurat'), { kind: 'save', rate: undefined, lump: 2_000_000 });
+  assert.equal(R('kalau nabung tambah 500rb')?.add, true);
+  assert.deepEqual(R('kalau cicil 1jt/bulan kapan kredit motor lunas'), { kind: 'debt', rate: undefined, amount: 1_000_000, add: undefined, horizon: undefined, until: undefined });
+  assert.equal(R('kalau bayar lebih 500rb tiap bulan, lunas kapan')?.add, true);
+  assert.equal(R('kalau mau lunas akhir tahun depan cicil berapa')?.until, '2027-12');
+  assert.deepEqual(R('kalau kubayar 2jt sekarang'), { kind: 'debt', rate: undefined, lump: 2_000_000 });
+  assert.deepEqual(R('kalau kulunasi sekarang'), { kind: 'debt', rate: undefined, lump: 'all' });
+  assert.equal(R('kalau cicil 1jt/bulan dengan bunga 12% setahun kapan lunas')?.rate, 0.12);
+  // the plain plan questions of stage 3d stay as they are
+  for (const q of ['dana darurat kapan tercapai', 'utangku berapa saja', 'kapan terakhir bayar cicilan']) assert.notEqual(ask(q, env).read.q.intent, 'whatif', q);
+});
+
+test('saving: so much a month, how much in a year, by a month, a lump sum now', () => {
+  const a = A('kalau nabung 1jt/bulan, kapan dana darurat tercapai?');
+  assert.equal(a.text, 'Dana darurat terkumpul 1jt dari 10jt (kurang 9jt). Dengan laju sekarang (±330rb/bulan) tercapai sekitar Mar 2029. Kalau nabung 1jt/bulan, tercapai sekitar Sep 2027 — 18 bulan lebih cepat. Itu 670rb lebih banyak dari biasanya; sisa per bulanmu (rata-rata 3 bulan) dari 4,37jt jadi 3,71jt.');
+  assert.deepEqual(a.progress!.map((p) => [p.label, p.sub, p.v]), [['Sekarang · ±330rb/bulan', 'tercapai Mar 2029 · 6 bulan lagi 3jt', 3_000_000], ['Kalau 1jt/bulan', 'tercapai Sep 2027 · 6 bulan lagi 7jt', 7_000_000]]);
+  assert.equal(A('nabung 500rb tiap bulan setahun dapat berapa').text, 'Nabung 500rb tiap bulan, dalam setahun terkumpul 6jt. Dana darurat jadi 7jt dari 10jt (70%). Itu 170rb lebih banyak dari biasanya; sisa per bulanmu (rata-rata 3 bulan) dari 4,37jt jadi 4,21jt.');
+  assert.match(A('kalau mau dana darurat tercapai juni 2027 nabung berapa').text, /^Supaya Dana darurat tercapai Juni 2027 \(6 bulan lagi\), perlu nabung ±1,5jt\/bulan — sekarang ±330rb\/bulan, jadi tambah ±1,15jt\./);
+  assert.equal(A('kalau sekarang kusisihkan 2jt ke dana darurat').text, 'Kalau sekarang kamu sisihkan 2jt ke Dana darurat, terkumpul 3jt dari 10jt (kurang 7jt). Dengan laju sekarang (±330rb/bulan) tercapai sekitar Sep 2028 — 6 bulan lebih cepat. Setelah disisihkan, pas gajian 25 Des masih sisa ±6,15jt.');
+  assert.match(A('kalau nabung tambah 500rb').text, /Kalau nabung tambah 500rb \(jadi ±830rb\/bulan\), tercapai sekitar Nov 2027 — 16 bulan lebih cepat\./);
+});
+
+test('saving: the goal with the nearest deadline, its deadline, and the others as chips', () => {
+  const a = A('kalau nabung 1jt/bulan kapan tercapai', two);
+  assert.match(a.text, /^Liburan Bali terkumpul 1jt dari 5jt .* Tenggatnya Juni 2027: terkejar 👍/);
+  assert.deepEqual(a.next, [{ label: 'Untuk Dana darurat', ask: 'kalau nabung 1jt/bulan kapan tercapai untuk target dana darurat' }]);
+  assert.match(A('kalau nabung 1jt/bulan kapan tercapai untuk target dana darurat', two).text, /^Dana darurat terkumpul/);
+  // a debt what-if after a saving one stands on its own (not read as the same goal)
+  const prev = ask('kalau nabung 1jt/bulan kapan tercapai', two).read;
+  const next = ask('kalau kubayar 2jt sekarang', two, prev);
+  assert.equal(next.follow, undefined); assert.equal(next.read.q.wi?.kind, 'debt');
+  assert.deepEqual(a.progress!.map((p) => p.v), [3_000_000, 5_000_000]);
+});
+
+test('debts: so much a month, more each month, by a month, part or all now, interest when said', () => {
+  const a = A('kalau cicil 1jt/bulan, kapan kredit motor lunas?');
+  assert.equal(a.text, 'Sisa Kredit motor 3jt dari 6jt. Dengan cicilan sekarang 500rb/bulan lunas sekitar Jun 2027 (6 bulan lagi). Kalau cicil 1jt/bulan, lunas sekitar Mar 2027 — 3 bulan lebih cepat. Itu 500rb lebih banyak dari cicilan sekarang; sisa per bulanmu (rata-rata 3 bulan) dari 4,37jt jadi 3,87jt. Rasio cicilan dari 5% jadi 11%.');
+  assert.deepEqual(a.progress!.map((p) => p.sub), ['lunas Jun 2027 · 3 bulan lagi sisa 1,5jt', 'lunas Mar 2027 · 3 bulan lagi sisa Rp0']);
+  assert.match(A('kalau bayar lebih 500rb tiap bulan, lunas kapan?').text, /Kalau cicil lebih 500rb \(jadi 1jt\/bulan\), lunas sekitar Mar 2027/);
+  assert.equal(A('kalau mau lunas juni 2027 cicil berapa').text, 'Supaya Kredit motor lunas Juni 2027 (6 bulan lagi), cicil ±500rb/bulan — cicilan sekarang (500rb) sudah pas 👍.');
+  assert.match(A('kalau mau kredit motor lunas maret 2027 cicil berapa').text, /cicil ±1jt\/bulan — sekarang 500rb\/bulan \(lunas Jun 2027\)\./);
+  assert.equal(A('kalau kubayar 2jt sekarang').text, 'Kalau kamu bayar 2jt sekarang, sisa Kredit motor jadi 1jt — dengan 500rb/bulan lunas sekitar Feb 2027, 4 bulan lebih cepat. Setelah bayar, pas gajian 25 Des masih sisa ±6,15jt.');
+  assert.match(A('kalau kulunasi sekarang').text, /^Kalau Kredit motor dilunasi sekarang \(3jt\), cicilan 500rb\/bulan selesai — 6 bulan lebih cepat dari jadwal \(Jun 2027\)\./);
+  assert.match(A('kalau cicil 1jt/bulan dengan bunga 12% setahun kapan lunas').text, /lunas sekitar Jul 2027 \(7 bulan lagi\).*Dengan bunga 12% setahun, total bunga dari ±110rb jadi ±61rb\./);
+});
