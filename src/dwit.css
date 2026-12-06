@@ -56,12 +56,12 @@
 
 .dw-day{text-align:center;font-size:11px;font-weight:800;color:var(--ink-3);letter-spacing:.3px;margin:16px 0 6px}
 .dw-me{display:flex;justify-content:flex-end;margin:10px 0 8px}
-.dw-me span{max-width:82%;padding:10px 14px;border-radius:20px 20px 6px 20px;background:var(--ink);color:var(--bg);font-weight:600;font-size:14px;line-height:1.42;overflow-wrap:anywhere}
+.dw-me>span{max-width:82%;padding:10px 14px;border-radius:20px 20px 6px 20px;background:var(--ink);color:var(--bg);font-weight:600;font-size:14px;line-height:1.42;overflow-wrap:anywhere}
 .dw-bot{display:flex;gap:8px;align-items:flex-start;margin:4px 0 12px}
 .dw-bot .dw-av{width:30px;height:30px;margin-top:2px}
 .dw-card{flex:1;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:6px 22px 22px 22px;padding:12px 14px}
 .dw-bot.dw-new .dw-card{animation:dwCard .5s var(--spring);transform-origin:top left}
-.dw-me.dw-new span{animation:dwMe .38s var(--spring);transform-origin:bottom right}
+.dw-me.dw-new>span{animation:dwMe .38s var(--spring);transform-origin:bottom right}
 @keyframes dwCard{from{opacity:0;transform:scale(.92) translateY(8px)}}
 @keyframes dwMe{from{opacity:0;transform:scale(.85) translateY(6px)}}
 .dw-bot.dw-k-none .dw-card,.dw-bot.dw-k-unknown .dw-card,.dw-bot.dw-k-soon .dw-card{background:color-mix(in srgb,var(--sun) 10%,var(--surface))}
@@ -313,7 +313,7 @@
 .dw-send svg.lucide{width:19px;height:19px}
 
 @media (prefers-reduced-motion: reduce){
-  .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
+  .dw-fab,.dw-hero,.dw-bot.dw-new .dw-card,.dw-me.dw-new>span,.dw-bot.dw-new .dw-big b,.dw-pop,.dw-detail.dw-show{animation:none}
   .dw-face .dw-eyes,.dw-typing .dw-card i{animation:none}
   .dw-bot.dw-new .dw-ch-line{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
   .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i,.dw-bot.dw-new .dw-ldg-r,.dw-bot.dw-new .dw-wf-t i,.dw-bot.dw-new .dw-tip{animation:none}
@@ -337,3 +337,19 @@ body.dw-resizing{cursor:ew-resize;-webkit-user-select:none;user-select:none}
 .dw-undo{color:var(--sun);font-weight:800;padding:4px 8px;border-radius:9px;background:color-mix(in srgb,var(--bg) 14%,transparent)}
 .dw-chip.dw-rk{display:inline-flex;align-items:center;gap:6px}
 .dw-chip.dw-rk svg{width:14px;height:14px}
+
+/* ---------- insights when Dwit opens (stage 7) ---------- */
+.dw-ins{display:flex;flex-direction:column;gap:8px;margin:12px 0 2px}
+.dw-ins-c{display:flex;gap:10px;padding:10px 12px;border-radius:14px;background:var(--surface-2);border-left:3px solid var(--c,var(--brand));animation:dwInsIn .5s var(--spring) both;animation-delay:calc(var(--i,0) * 80ms)}
+.dw-ins-warn{--c:var(--out)}
+.dw-ins-good{--c:var(--in)}
+.dw-ins-price{--c:var(--sun)}
+.dw-ins-x{border-left-color:var(--line);padding:8px 12px}
+.dw-ins-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:color-mix(in srgb,var(--c,var(--brand)) 16%,transparent);color:var(--c,var(--brand))}
+.dw-ins-ic svg{width:16px;height:16px}
+.dw-ins-m{flex:1;min-width:0}
+.dw-ins-m b{display:block;font-size:13.5px;font-weight:800;line-height:1.3}
+.dw-ins-m p{margin:3px 0 8px;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+@keyframes dwInsIn{from{opacity:0;transform:translateY(8px)}}
+.dw-fab.dw-dot::after{content:"";position:absolute;top:2px;right:2px;width:13px;height:13px;border-radius:50%;background:var(--out);box-shadow:0 0 0 2.5px var(--bg);animation:dwDot 1.6s ease-in-out 3}
+@keyframes dwDot{50%{transform:scale(1.25)}}

@@ -2,7 +2,7 @@
 // Dwit, the assistant (UI): a floating button that can be dragged to either edge, and a chat screen that opens from
 // it. Every answer is computed on this device by src/ask; this file only draws it. The chat history stays on this
 // device (localStorage, 50 entries); the nickname is a synced setting, the rest are device settings.
-import { ask, catOfPhrase, describe, firstQuestions, makeLex, norm, periodStarters, rekapTarget, rs, swapSubject, worthAt } from './ask/index.ts';
+import { ask, catOfPhrase, describe, firstQuestions, insights, makeLex, norm, periodStarters, rekapTarget, rs, swapSubject, worthAt } from './ask/index.ts';
 import { BOOKS, CATS } from './model.ts';
 import { BLN, HARI_P, esc, todayStr } from './format.ts';
 import * as store from './store.ts';
@@ -126,6 +126,7 @@ function botHTML(a, fresh = false) {
   const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips) + budSugHTML(a.budgetSug) + recHTML(a.rec) + planHTML(a.plan);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
+  if (a.ins?.length) out.push(insHTML(a.ins));
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
   if (a.alts?.length) out.push(`<div class="dw-chips"><span class="dw-cl">Maksudmu yang lain?</span>${a.alts.map((c) => chip(c, true)).join('')}</div>`);
   if (big && compact) det.push(big);
@@ -260,6 +261,41 @@ function tipsHTML(ts) {
   return `<div class="dw-tips">${ts.map((t, i) => `<div class="dw-tip" style="--i:${i}"><div class="dw-tip-h"><b>${esc(t.title)}</b>${t.save ? `<em class="m${t.over ? ' dw-tip-over' : ''}">${t.over ? `lebih ±${esc(rs(t.save))}` : `±${esc(rs(t.save))}/bln`}</em>` : ''}</div><p>${rich(t.text)}</p>
     <div class="dw-tip-a">${t.ask ? `<button class="dw-chip" data-dw="ask" data-q="${esc(t.ask)}" data-l="${esc(t.askLabel || 'Hitung')}">${esc(t.askLabel || 'Hitung')}</button>` : ''}<button class="dw-tip-x" data-dw="tipSeen" data-k="${esc(t.key)}">Sudah tahu</button>${t.cat ? `<button class="dw-tip-x" data-dw="tipNo" data-c="${esc(t.cat)}">Jangan sarankan ${esc(CATS[t.cat]?.n || t.cat)}</button>` : ''}</div></div>`).join('')}</div>`;
 }
+/* ---------------- insights (stage 7): cards with one sentence, a question to ask, and "Sudah tahu" ---------------- */
+function insHTML(list) {
+  const no = store.data.settings.dwInsNo || {};
+  return `<div class="dw-ins">${list.map((i, k) => (no[i.key] === i.sig
+    ? '<div class="dw-ins-c dw-ins-x"><span class="dw-done">Ditandai sudah tahu.</span></div>'
+    : `<div class="dw-ins-c dw-ins-${esc(i.kind)}" style="--i:${k}"><span class="dw-ins-ic"><i data-lucide="${esc(i.icon)}"></i></span><div class="dw-ins-m"><b>${esc(i.title)}</b><p>${rich(i.text)}</p>
+      <div class="dw-tip-a"><button class="dw-chip" data-dw="ask" data-q="${esc(i.ask)}" data-l="${esc(i.ask.charAt(0).toUpperCase() + i.ask.slice(1))}">${esc(i.askLabel)}</button><button class="dw-tip-x" data-dw="insNo" data-k="${esc(i.key)}" data-s="${esc(i.sig)}">Sudah tahu</button></div></div></div>`)).join('')}</div>`;
+}
+/** The insights now: up to 3, most important first, without the ones marked "Sudah tahu" (unless they changed). */
+function curIns() {
+  const s = store.data.settings; if (s.dwInsOff || !s.onboarded) return [];
+  try { const no = s.dwInsNo || {}; return insights(lex(), todayStr(), api.curBook()).filter((i) => no[i.key] !== i.sig).slice(0, 3); } catch (e) { console.error(e); return []; }
+}
+/** When Dwit opens: what is new since last time comes as Dwit's newest message. */
+function postIns() {
+  if (!D.open || D.wantNick || D.busy) return;
+  const shown = store.data.settings.dwInsShown || {}, fresh = curIns().filter((i) => shown[i.key] !== i.sig);
+  if (fresh.length) {
+    const nick = store.data.settings.dwNick, warn = fresh.some((i) => i.kind === 'warn');
+    const a = { kind: 'chat', text: warn ? `${nick ? `${nick}, ada` : 'Ada'} yang beda dari biasanya bulan ini:` : `Kabar dari catatanmu bulan ini${fresh.some((i) => i.kind === 'good') ? ' 👍' : ''}:`, ins: fresh };
+    body.insertAdjacentHTML('beforeend', dayDiv(Date.now()) + botHTML(a, true)); api.icons(); remember('', a); scrollEnd();
+    const next = { ...shown }; for (const i of fresh) next[i.key] = i.sig;
+    store.setSetting('dwInsShown', Object.fromEntries(Object.entries(next).slice(-80)));
+  }
+  syncDot();
+}
+/** A small red dot on Dwit's face while a warning has not been seen. */
+function syncDot() {
+  if (!fab) return;
+  D.dotRev = store.rev(); D.dotDay = todayStr();
+  const shown = store.data.settings.dwInsShown || {};
+  const on = !D.open && curIns().some((i) => i.kind === 'warn' && shown[i.key] !== i.sig);
+  fab.classList.toggle('dw-dot', on); fab.setAttribute('aria-label', on ? 'Tanya Dwit — ada pengeluaran yang tak biasa' : 'Tanya Dwit');
+}
+
 /* ---------------- recording from a sentence: a preview card, strike out what is not wanted, Simpan / Ubah di form ---------------- */
 function recHTML(rc) {
   if (!rc?.items?.length) return '';
@@ -486,6 +522,7 @@ function popHTML() {
   const s = store.data.settings, c = s.dwCompact;
   return `<div class="dw-pl">Tampilan jawaban</div>
     <div class="dw-seg" role="radiogroup"><button data-dw="mode" data-v="0" class="${c ? '' : 'dw-on'}" role="radio" aria-checked="${!c}">Lengkap</button><button data-dw="mode" data-v="1" class="${c ? 'dw-on' : ''}" role="radio" aria-checked="${!!c}">Ringkas</button></div>
+    <button class="dw-pi" data-dw="insTog"><i data-lucide="lightbulb"></i><span>Wawasan saat dibuka<small>${s.dwInsOff ? 'Mati · ketuk untuk menyalakan' : 'Nyala · pengeluaran tak biasa, lebih hemat, harga naik'}</small></span></button>
     <button class="dw-pi" data-dw="rename"><i data-lucide="pencil"></i><span>Ganti nama panggilan${s.dwNick ? `<small>Sekarang: ${esc(s.dwNick)}</small>` : ''}</span></button>
     <button class="dw-pi" data-dw="taughtList"><i data-lucide="pencil"></i><span>Kata yang kuajarkan<small>${(s.dwTaught || []).length} kata · ketik “X artinya Y” untuk menambah</small></span></button>
     <button class="dw-pi dw-del" data-dw="clear"><i data-lucide="trash-2"></i><span>Hapus riwayat obrolan<small>Hanya di HP ini</small></span></button>`;
@@ -511,8 +548,10 @@ export function dwitOpen(opt = {}) {
     if (!store.data.settings.dwDeskOpen) store.setSetting('dwDeskOpen', true);
     if (!reduced() && !opt.instant) root.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.16,1,.3,1)' });
     if (finePointer() && !opt.instant) setTimeout(() => input.focus(), 250);
+    setTimeout(postIns, reduced() ? 0 : 450);
     return;
   }
+  setTimeout(postIns, reduced() ? 0 : 600);
   vvSync(); scrollEnd();
   if (!reduced()) { const c = fabCenter(); root.animate([{ clipPath: `circle(${FS / 2}px at ${c.x}px ${c.y}px)` }, { clipPath: `circle(${reach(c)}px at ${c.x}px ${c.y}px)` }], { duration: 560, easing: 'cubic-bezier(.16,1,.3,1)' }); }
   if (finePointer()) setTimeout(() => input.focus(), 250);
@@ -522,7 +561,7 @@ export function dwitToggle() { if (D.open) dwitClose(); else dwitOpen(); }
 function dwitClose() {
   if (!D.open) return; D.open = false; D.closedAt = Date.now(); input.blur(); closePop();
   const tok = ++D.tok;
-  const done = () => { if (tok !== D.tok) return; D.tok++; root.hidden = true; root.getAnimations?.().forEach((a) => a.cancel()); root.classList.remove('dw-kb'); root.style.cssText = ''; fab.classList.remove('dw-gone'); };
+  const done = () => { if (tok !== D.tok) return; D.tok++; root.hidden = true; root.getAnimations?.().forEach((a) => a.cancel()); root.classList.remove('dw-kb'); root.style.cssText = ''; fab.classList.remove('dw-gone'); syncDot(); };
   if (deskOn()) {
     document.body.classList.remove('dw-docked');
     if (store.data.settings.dwDeskOpen) store.setSetting('dwDeskOpen', false);
@@ -675,6 +714,9 @@ export function initDwit(a: Api) {
   // the laptop dashboard comes and goes with the window size: move with it
   new MutationObserver(() => { if (deskOn() !== D.desk) relocate(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('dip:rekap', () => { if (D.open && deskOn()) refreshHero(); });
+  // the dot: after start, then whenever the data (or the day) changed
+  setTimeout(syncDot, 2500);
+  setInterval(() => { if (!D.open && (store.rev() !== D.dotRev || todayStr() !== D.dotDay)) syncDot(); }, 15000);
   relocate();
   $('dwForm').addEventListener('submit', (e) => { e.preventDefault(); send(input.value); });
   input.addEventListener('input', syncInput);
@@ -712,6 +754,17 @@ export function initDwit(a: Api) {
       }
       case 'planOpen': { const to = d.to, id = d.id; leave(() => (to === 'rcpt' ? api.openRcpt?.(id) : api.openTx?.(id))); break; }
       case 'rekap': { let t; try { t = JSON.parse(d.r); } catch { break; } if (!api.deskShow?.(t)) toast('Periode itu belum ada catatannya di rekap'); break; }
+      case 'insNo': {
+        const no = { ...(store.data.settings.dwInsNo || {}), [d.k]: d.s };
+        store.setSetting('dwInsNo', Object.fromEntries(Object.entries(no).slice(-200)));
+        const c = b.closest('.dw-ins-c'); if (c) { c.classList.add('dw-ins-x'); c.innerHTML = '<span class="dw-done">Oke, yang ini nggak kuangkat lagi — kecuali angkanya berubah jauh.</span>'; }
+        syncDot(); break;
+      }
+      case 'insTog': {
+        const off = !store.data.settings.dwInsOff; store.setSetting('dwInsOff', off);
+        pop.innerHTML = popHTML(); api.icons(); syncDot();
+        toast(off ? 'Wawasan saat dibuka dimatikan' : 'Wawasan saat dibuka dinyalakan'); break;
+      }
       case 'planNo': { const card = b.closest('.dw-plan'); card.innerHTML = '<span class="dw-done">Oke, nggak jadi.</span>'; break; }
       case 'recNo': { const card = b.closest('.dw-rec'); card.innerHTML = '<span class="dw-done">Oke, nggak jadi dicatat.</span>'; break; }
       case 'budSet': {

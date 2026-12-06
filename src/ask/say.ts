@@ -53,6 +53,8 @@ export interface Answer {
   ledger?: { label: string; sub?: string; v: number; kind: 'start' | 'out' | 'in' | 'end' }[];
   /** Saving tips: one card each, with the saving per month and a what-if to try. */
   tips?: { key: string; cat: string; title: string; text: string; save: number; ask?: string; askLabel?: string; over?: boolean }[];
+  /** Insights shown when Dwit opens (stage 7). */
+  ins?: import('./insight.ts').Insight[];
   /** Suggested budgets per category (with the current one and the 3-month average), to set with one tap. */
   budgetSug?: { book: string; items: { cat: string; now: number; avg: number; sug: number; flag?: 'tight' | 'loose' }[] };
   /** A command for the app: record (the text, parsed and previewed by the app) or open a screen. */
