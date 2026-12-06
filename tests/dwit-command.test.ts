@@ -17,7 +17,8 @@ test('reading commands', () => {
   assert.equal(readCommand('catatan bakso', 'catatan bakso'), null);
   assert.equal(readCommand('bakso 15rb?', 'bakso 15rb'), null);
   assert.deepEqual(readCommand('buka anggaran', 'buka anggaran'), { kind: 'open', what: 'anggaran', soft: false });
-  assert.equal(readCommand('tambah target liburan 5jt', 'tambah target liburan 5jt')?.kind, 'later');
+  assert.equal(readCommand('tambah target liburan 5jt', 'tambah target liburan 5jt')?.kind, 'plan'); // stage 6a-2
+  assert.equal(readCommand('tambah target liburan', 'tambah target liburan')?.kind, 'later');
   // questions stay questions
   for (const q of ['lihat transaksi makan siang', 'ke indomaret berapa kali', 'transaksi di atas 500rb', 'habis berapa bulan ini', 'kopi 2x seminggu', 'gajianku tanggal 28', 'kalau beli sepatu 500rb masih aman?']) assert.notEqual(Q(q).intent, 'cmd', q);
 });
@@ -33,7 +34,7 @@ test('recording: a preview for the app, ask first, ask only for a missing price'
   const c = A('catat makan siang');
   assert.equal(c.text, 'Berapa harganya “makan siang”? Terakhir 20rb. Ketik misalnya “catat makan siang 15rb”.');
   assert.deepEqual(c.next, [{ label: '20rb seperti biasa', ask: 'catat makan siang 20rb' }]);
-  assert.equal(A('tambah target liburan 5jt').kind, 'soon');
+  assert.match(A('tambah target liburan').text, /^Kurang lengkap nih\./);
 });
 
 test('opening screens', () => {

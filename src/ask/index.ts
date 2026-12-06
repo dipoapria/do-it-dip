@@ -44,7 +44,7 @@ export function paydays(lex: Lex): string[] {
 /** A question → its reading and answer. `prev` is the reading of the question before (for follow-ups like
  *  "kalau bulan lalu?"): an incomplete question is completed from it, and the answer says how (`follow`). */
 export function ask(text: string, env: AskEnv, prev?: Read | null, opts: { taughtMode?: 'use' | 'own' } = {}): { read: Read; answer: Answer; follow?: string } {
-  const penv = { today: env.today, paydays: paydays(env.lex), lex: env.lex, book: env.book, books: env.books, assetCodes: (env.assets || []).map((a) => a.code).filter(Boolean), goalNames: (env.goals || []).map((g) => g.name), taught: env.taught || [], taughtMode: opts.taughtMode };
+  const penv = { today: env.today, paydays: paydays(env.lex), lex: env.lex, book: env.book, books: env.books, assetCodes: (env.assets || []).map((a) => a.code).filter(Boolean), goalNames: (env.goals || []).map((g) => g.name), debtNames: (env.debts || []).map((d) => ({ name: d.name, kind: d.kind })), taught: env.taught || [], taughtMode: opts.taughtMode };
   let read = readQuestion(text, penv);
   const full = followUp(text, read, prev || null, env.lex);
   if (full) read = readQuestion(full, penv);

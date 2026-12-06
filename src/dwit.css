@@ -126,6 +126,11 @@
 .dw-rec-off{opacity:.45}
 .dw-rec-off b{text-decoration:line-through}
 .dw-rec .dw-chips{margin-top:8px;align-items:center}
+.dw-plan-r{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 2px;border-top:1px dashed color-mix(in srgb,var(--ink-3) 30%,transparent);font-size:12.5px}
+.dw-plan-r:first-child{border-top:0}
+.dw-plan-r span{color:var(--ink-3);font-weight:600}
+.dw-plan-r b{font-weight:800;text-align:right}
+.dw-plan .dw-assume{margin-top:8px}
 /* suggested budgets */
 .dw-bs{display:flex;flex-direction:column;margin:10px 0 0;padding:4px 12px 10px;border-radius:14px;background:var(--surface-2)}
 .dw-bs-r{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed color-mix(in srgb,var(--ink-3) 30%,transparent)}

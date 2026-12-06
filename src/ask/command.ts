@@ -11,19 +11,25 @@ import type { Debt, Goal } from '../plan.ts';
 import type { Answer } from './say.ts';
 import type { Query, Read } from './parse.ts';
 import { assetsIn } from './assets.ts';
+import { planCmdAnswer, readPlanCmd } from './plancmd.ts';
+import type { RunwayKit } from './runway.ts';
+import type { Wallet } from '../model.ts';
 
 export type Cmd = NonNullable<Query['cmd']>;
 const QW = /\b(berapa|brp|kapan|kpn|apa|apakah|mana|siapa|kenapa|mengapa|gimana|bagaimana|cari|tampilkan|lihat|liat|kalau|kalo|klo|andai|seandainya|misal|jika|aman|cukup|bisa|boleh|total|rata-rata|habis|terakhir|pertama|vs|atau|banding|dibanding|lebih|paling|sisa|saldo)\b/;
 const FILTER = /\b(di atas|diatas|di bawah|dibawah|lebih dari|kurang dari|antara|maksimal|minimal|min|max)\b/;
 
 /** "catat …" / "bakso 15rb" / "buka …" → a command, or null. Uses the sentence as typed (lowercased) and normalised. */
-export function readCommand(raw: string, n: string): Cmd | null {
+export function readCommand(raw: string, n: string, debts: { name: string; kind: string }[] = []): Cmd | null {
   const low = raw.trim().replace(/\s+/g, ' ');
+  // plans first: "sisihkan 500rb ke dana darurat", "ubah anggaran makan jadi 1jt", "bayar cicilan motor 500rb" (stage 6a-2)
+  const plan = readPlanCmd(n, debts);
+  if (plan) return { kind: 'plan', plan };
   // record: "catat bakso 15rb", "tolong catat gaji masuk 8jt", "tambahin es teh 5rb"
   const rec = low.match(/^(?:tolong |coba |dwit,? |dong )?(?:catat|catet|catatkan|catetin|catatin|tambah|tambahin|tambahkan|input|masukin|masukkan|masukan|simpan|rekam)(?:kan)?\s*(?:transaksi|pengeluaran|pemasukan)?\s*:?\s+(.+)$/i);
   // (goals, budgets and debts are the plan commands of a later stage, not transactions)
   if (rec && !/^(target|anggaran|budget|bujet|utang|hutang|cicilan|tabungan|ajaran|kata)\b/i.test(rec[1])) return { kind: 'record', text: rec[1].replace(/\s+(ya|dong|tolong|please)$/i, '').trim() };
-  // setting plans by chat ("tambah target liburan 5jt", "ubah anggaran makan jadi 1jt") comes in a later stage
+  // a plan command that is not complete yet ("tambah target liburan", "ubah anggaran makan"): how to say it
   if ((rec && /^(target|anggaran|budget|bujet|utang|hutang|cicilan|tabungan)\b/i.test(rec[1])) || /^(?:tolong |coba )?(buat|bikin|ubah|ganti|atur|set|hapus|sisihkan|kusisihkan)\s+(target|anggaran|budget|bujet|tabungan)\b/.test(n)) return { kind: 'later', text: low };
   // open a screen: "buka anggaran", "buka dompet gopay", "lihat target liburan", "ke rekap bulan lalu"
   const op = n.match(/^(?:tolong |coba |dwit )?(buka|bukain|bukakan|lihat|liat|tampilkan|pergi ke|ke|masuk ke|pindah ke)\s+(?:halaman |menu |layar |tab |bagian )?(.+?)(?:\s+(?:dong|ya|aja|saja|sekarang|deh))*$/);
@@ -38,7 +44,7 @@ export function readCommand(raw: string, n: string): Cmd | null {
   return null;
 }
 
-interface CmdKit { Hey: (s: string) => string; today: string; assets: Asset[]; goals: Goal[]; debts: Debt[] }
+interface CmdKit { Hey: (s: string) => string; today: string; assets: Asset[]; goals: Goal[]; debts: Debt[]; wallets?: Wallet[]; budgets?: Record<string, number>; runway?: RunwayKit }
 const nameWords = (s: string) => norm(s).split(' ').filter((w) => w.length >= 3 && !/^(dana|target|tabungan|utang|hutang|kredit|pinjam|pinjaman|cicilan|bayar|untuk|dan)$/.test(w));
 const hits = (what: string, name: string) => { const ws = nameWords(name); return ws.length > 0 && ws.some((w) => (' ' + what + ' ').includes(' ' + w + ' ')); };
 const OPENABLE = 'beranda, rekap (atau rekap bulan lalu), dompet, dompet tertentu (mis. dompet gopay), anggaran, target, utang, investasi, form catat, scan struk, cocokkan saldo, pengaturan';
@@ -46,7 +52,8 @@ const OPENABLE = 'beranda, rekap (atau rekap bulan lalu), dompet, dompet tertent
 /** The answer to a command. Recording is finished by the app (preview → Simpan); opening is done by the app too. */
 export function cmdAnswer(r: Read, lex: Lex, kit: CmdKit): Answer {
   const c = r.q.cmd!, ct = c.text || '', cw = c.what || '';
-  if (c.kind === 'later') return { kind: 'soon', text: 'Mengatur target, anggaran, dan utang lewat chat menyusul di update berikutnya. Sementara ini bisa lewat Dompet atau Rekap — mau kubukakan?', next: [{ label: 'Buka anggaran', ask: 'buka anggaran' }, { label: 'Buka target', ask: 'buka target' }] };
+  if (c.kind === 'later') return { kind: 'chat', text: 'Kurang lengkap nih. Coba misalnya “buat target liburan 5jt sampai juni 2027”, “ubah anggaran makan jadi 1jt”, “sisihkan 500rb ke dana darurat”, atau “bayar cicilan motor 500rb”.' };
+  if (c.kind === 'plan') return planCmdAnswer(r, lex, { Hey: kit.Hey, today: kit.today, book: r.q.book === 'all' ? 'pribadi' : r.q.book, wallets: kit.wallets || [], goals: kit.goals, debts: kit.debts, budgets: kit.budgets || {}, runway: kit.runway });
   if (c.kind === 'ask') {
     const plain = norm(ct).replace(/(?:rp\.?\s*)?\d+(?:[.,]\d+)*\s*(ribu|rb|rbu|k|juta|jt)?(?![a-z0-9])/g, ' ').replace(/\s+/g, ' ').trim();
     return { kind: 'chat', text: `Mau kucatat “${ct}”?`, next: [{ label: 'Catat', ask: `catat ${ct}` }, { label: 'Bukan, cari di catatan', ask: `cari ${plain || ct}` }] };

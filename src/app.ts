@@ -4154,6 +4154,37 @@ export async function start() {
     },
     unrecord: (ids) => { ids.forEach((id) => store.deleteTx(id)); refresh(); },
     openForm: (text) => { S.editId = null; S.nl = text; S.nlOv = {}; S.nlPick = null; openComposer('kalimat', innerWidth / 2, innerHeight - 90); later(80, () => { const n = $('nl'); if (n) { n.value = text; syncHL(); refreshPreview(); } }); },
+    // a plan change Dwit previewed and the person confirmed; each one can be taken back
+    plan: (p) => {
+      const goal = (id) => store.data.goals.find((x) => x.id === id), debt = (id) => store.data.debts.find((x) => x.id === id);
+      let out = null;
+      if (p.op === 'goalIn' || p.op === 'goalOut') {
+        const g = goal(p.goalId); if (!g) return null;
+        const sign = p.op === 'goalIn' ? 1 : -1, before = g;
+        store.saveGoal({ ...g, log: [...g.log, { date: T(), amount: sign * p.amount }] });
+        out = { msg: sign > 0 ? `${rp(p.amount)} disisihkan untuk ${g.name}` : `${rp(p.amount)} diambil dari ${g.name}`, undo: () => { store.saveGoal(before); refresh(); } };
+      } else if (p.op === 'goalNew') {
+        const g = { id: store.newRuleId(), name: p.name, icon: p.icon || 'piggy-bank', color: GOAL_COLORS[store.data.goals.length % GOAL_COLORS.length], target: p.amount, deadline: p.deadline || '', log: [], done: false, createdAt: Date.now() };
+        store.saveGoal(g);
+        out = { msg: `Target ${g.name} dibuat`, undo: () => { store.deleteGoal(g.id); refresh(); } };
+      } else if (p.op === 'budget') {
+        const own = p.book === 'pribadi', s = store.data.settings, before = { ...((own ? s.budgets : s.bookBudgets?.[p.book]) || {}) }, next = { ...before };
+        if (p.amount > 0) next[p.cat] = p.amount; else delete next[p.cat];
+        const save = (b) => (own ? store.setSetting('budgets', b) : store.setSetting('bookBudgets', { ...(store.data.settings.bookBudgets || {}), [p.book]: b }));
+        save(next);
+        out = { msg: p.amount > 0 ? `Anggaran ${CATS[p.cat].n} jadi ${rp(p.amount)}` : `Anggaran ${CATS[p.cat].n} dikosongkan`, undo: () => { save(before); refresh(); } };
+      } else if (p.op === 'debtPay') {
+        const dd = debt(p.debtId); if (!dd) return null;
+        const t = store.addTx(paymentTx(dd, p.amount, p.wallet, T())); markFresh([t]);
+        out = { msg: dd.kind === 'utang' ? `Bayar ${dd.name} ${rp(p.amount)} dicatat` : `${dd.name} mengembalikan ${rp(p.amount)}`, undo: () => { store.deleteTx(t.id); refresh(); } };
+      } else if (p.op === 'debtNew') {
+        const nd = { id: store.newRuleId(), kind: p.kind, name: p.name, amount: p.amount, date: T(), due: '', monthly: 0, wallet: p.wallet || '', note: '', createdAt: Date.now() };
+        store.saveDebt(nd); const o = openingTx(nd), t = o ? store.addTx(o) : null; if (t) markFresh([t]);
+        out = { msg: nd.kind === 'utang' ? `Utang ke ${nd.name} dicatat` : `Piutang ${nd.name} dicatat`, undo: () => { store.deleteDebt(nd.id); refresh(); } }; // (removes its opening transaction too)
+      }
+      if (out) { refresh(); checkBudgets(false); }
+      return out;
+    },
     go: (to, id, mk) => {
       const cx = innerWidth / 2, cy = innerHeight - 90;
       if (to === 'tab') goTab(Number(id));

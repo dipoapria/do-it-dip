@@ -59,6 +59,8 @@ export interface Answer {
   cmd?: { kind: 'record' | 'open'; text?: string; what?: string; to?: string; id?: string; mk?: string; label?: string };
   /** The preview of what will be recorded (filled in by the app's parser), and whether it was saved. */
   rec?: { k: string; items: { type: string; cat: string | null; sub: string | null; amount: number; wallet: string; to: string | null; note: string; date: string; fee?: number; feeMem?: number | null; split?: unknown }[]; done?: boolean; ids?: string[] };
+  /** A plan change to confirm (what will change, as rows), saved by the app after [Simpan]. */
+  plan?: { title: string; rows: [string, string][]; warn?: string; payload: { op: string; [k: string]: unknown } };
   /** A category to stop (on: false) or start (on: true) suggesting. */
   noTip?: { cat: string; on: boolean };
   /** A waterfall: the total before → what changed (+ up, − down) → the total now. */
@@ -204,7 +206,8 @@ export function say(r: Read, env: SayEnv): Answer {
       const old = (env.taught || []).find((x) => x.word === q.forget || x.word === norm(q.forget || ''));
       return old ? { kind: 'chat', text: `Oke, ajaran ${describe(old)} sudah kuhapus.`, forget: old.word } : { kind: 'chat', text: `Aku nggak punya ajaran “${q.forget}”. Ketik “apa saja yang sudah kuajarkan” buat lihat daftarnya.` };
     }
-    case 'cmd': return cmdAnswer(r, env.lex, { Hey, today: env.today, assets: env.assets || [], goals: env.goals || [], debts: env.debts || [] });
+    case 'cmd': return cmdAnswer(r, env.lex, { Hey, today: env.today, assets: env.assets || [], goals: env.goals || [], debts: env.debts || [], wallets: env.walletsFull || [], budgets: env.budgets || {},
+      runway: { Hey, today: env.today, howBase: [], wallets: env.walletsFull || [], rules: env.rules || [], debts: env.debts || [], goals: env.goals || [], assets: env.assets || [], budgets: env.budgets || {}, payDay: env.payDay || 0 } });
     case 'tipcfg': {
       const c = q.tipCfg!, name = CATS[c.cat]?.n || c.cat, has = (env.noTip || []).includes(c.cat);
       return c.on

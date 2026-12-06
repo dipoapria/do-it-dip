@@ -63,7 +63,7 @@ export interface Query {
     /** Saving and debts: per month (or added to the pace), a lump sum now ('all' = pay it off), reached / paid off by (YYYY-MM), a horizon in months, interest per year. */
     amount?: number; add?: boolean; lump?: number | 'all'; until?: string; horizon?: number; rate?: number };
   /** A command: record (the text to parse), ask whether to record, open a screen (what was said; where it goes). */
-  cmd?: { kind: 'record' | 'ask' | 'open' | 'later'; text?: string; what?: string; soft?: boolean; to?: string; id?: string; mk?: string; label?: string };
+  cmd?: { kind: 'record' | 'ask' | 'open' | 'later' | 'plan'; plan?: { op: 'goalIn' | 'goalOut' | 'goalNew' | 'budgetSet' | 'budgetDel' | 'debtPay' | 'debtIn' | 'debtNew'; amount?: number; name?: string; rest?: string; wallet?: string; all?: boolean; kind?: string }; text?: string; what?: string; soft?: boolean; to?: string; id?: string; mk?: string; label?: string };
   /** "jangan sarankan kesehatan" (off) / "boleh sarankan sewa lagi" (on). */
   tipCfg?: { cat: string; on: boolean };
 }
@@ -83,6 +83,8 @@ export interface Read {
 }
 export interface Env extends TimeCtx {
   lex: Lex; book: string; books: string[]; assetCodes?: string[]; goalNames?: string[];
+  /** Debts and money lent by name (for "bayar cicilan motor", "budi bayar 200rb"). */
+  debtNames?: { name: string; kind: string }[];
   /** Words taught to Dwit, and which meaning to use for one that clashes with the notes. */
   taught?: Taught[]; taughtMode?: 'use' | 'own';
 }
@@ -117,7 +119,7 @@ export function readQuestion(text: string, env: Env): Read {
   const tc = n.match(/^(?:tolong |please )?(jangan|nggak usah|ga usah|gak usah|tidak usah|boleh|silakan|bisa)\s+(?:sarankan|saranin|nyaranin|menyarankan|suruh)\s+(?:kurangi |ngurangin |potong |motong |hemat )?(?:kategori |di |soal |untuk |buat )?(.+?)(?:\s+(?:lagi|ya|dong|aja|saja))*$/);
   if (tc) { const c = catTarget(tc[2]); if (c) { q.intent = 'tipcfg'; q.tipCfg = { cat: c.cat, on: !/^(jangan|nggak usah|ga usah|gak usah|tidak usah)$/.test(tc[1]) }; r.conf = 1; return r; } }
   // commands: "catat bakso 15rb", "bakso 15rb" (ask first), "buka anggaran" ("lihat …" / "ke …" only for a screen or wallet)
-  const cmd = readCommand(text, n);
+  const cmd = readCommand(text, n, env.debtNames || []);
   const SCREEN = /^(beranda|home|halaman utama|utama|rekap|ringkasan|laporan|statistik|lainnya|pengaturan|setelan|setting|settings|anggaran|budget|bujet|target|tabungan|utang|hutang|pinjaman|piutang|dompet|wallet|rekening|investasi|aset|portofolio|form|catat|manual|scan|struk|foto struk|impor|import|cocokkan saldo)\b/;
   if (cmd && (cmd.kind !== 'open' || !cmd.soft || SCREEN.test(cmd.what || '') || env.lex.wallets.some((w) => w.re.test(' ' + (cmd.what || '') + ' ') && (cmd.what || '').split(' ').length <= 3))) { q.intent = 'cmd'; q.cmd = cmd; r.conf = 1; return r; }
   if (/^(hai|hay|halo|hallo|helo|hello|hi|hey|hei|pagi|siang|sore|malam|selamat (pagi|siang|sore|malam)|assalamualaikum|assalamu alaikum|permisi|woi|oi|p|tes|test|dwit)( dwit)?$/.test(n)) { q.intent = 'hello'; r.conf = 1; return r; }

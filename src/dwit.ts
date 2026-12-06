@@ -17,6 +17,8 @@ type Api = {
    *  with a sentence, open a screen. */
   parse?: (text: string) => any[]; record?: (items: any[]) => string[]; unrecord?: (ids: string[]) => void;
   openForm?: (text: string) => void; go?: (to: string, id?: string, mk?: string) => void;
+  /** A plan change from a confirmed preview: returns what to say and how to take it back. */
+  plan?: (payload: any) => { msg: string; undo: () => void } | null;
 };
 let api: Api;
 let fab, root, body, input, pop;
@@ -102,7 +104,7 @@ function rowHTML(r) {
 function botHTML(a, fresh = false) {
   const compact = store.data.settings.dwCompact, out = [`${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
-  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips) + budSugHTML(a.budgetSug) + recHTML(a.rec);
+  const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips) + budSugHTML(a.budgetSug) + recHTML(a.rec) + planHTML(a.plan);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
@@ -249,6 +251,14 @@ function recHTML(rc) {
   };
   return `<div class="dw-rec" data-k="${esc(rc.k)}" data-items="${esc(JSON.stringify(rc.items))}">${rc.items.map(row).join('')}
     <div class="dw-chips"><button class="dw-chip" data-dw="recSave">${rc.items.length > 1 ? 'Simpan semua' : 'Simpan'}</button><button class="dw-chip dw-alt" data-dw="recForm">Ubah di form</button><button class="dw-tip-x" data-dw="recNo">Batal</button></div></div>`;
+}
+/* ---------------- a plan change: what changes, [Simpan] / [Batal], then Urungkan ---------------- */
+function planHTML(pl) {
+  if (!pl?.rows?.length) return '';
+  if (pl.done) return `<div class="dw-rec"><span class="dw-done">Tersimpan ✓</span></div>`;
+  return `<div class="dw-rec dw-plan" data-p="${esc(JSON.stringify(pl.payload))}">${pl.rows.map(([k, v]) => `<div class="dw-plan-r"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
+    ${pl.warn ? `<div class="dw-assume"><i data-lucide="info"></i><span>${esc(pl.warn)}</span></div>` : ''}
+    <div class="dw-chips"><button class="dw-chip" data-dw="planSave">Simpan</button><button class="dw-tip-x" data-dw="planNo">Batal</button></div></div>`;
 }
 /** The history entry of a preview card, to keep what happened to it. */
 const recEntry = (k) => hist().find((m) => m.a?.rec?.k === k);
@@ -586,6 +596,16 @@ export function initDwit(a: Api) {
         break;
       }
       case 'recForm': { const card = b.closest('.dw-rec'), e = recEntry(card.dataset.k); const text = e?.a?.cmd?.text || ''; dwitClose(); setTimeout(() => api.openForm?.(text), 260); break; }
+      case 'planSave': {
+        const card = b.closest('.dw-plan'); let pl; try { pl = JSON.parse(card.dataset.p); } catch { break; }
+        const res = api.plan?.(pl); if (!res) { card.innerHTML = '<span class="dw-done">Nggak bisa disimpan — datanya sudah berubah.</span>'; break; }
+        const e = hist().find((m) => m.a?.plan && JSON.stringify(m.a.plan.payload) === card.dataset.p && !m.a.plan.done);
+        if (e) { e.a.plan = { ...e.a.plan, done: true }; saveHist(); }
+        card.innerHTML = `<span class="dw-done">Tersimpan ✓ ${esc(res.msg)}</span>`;
+        api.toast(res.msg, () => { res.undo(); if (e) { e.a.plan = { ...e.a.plan, done: false }; saveHist(); } card.innerHTML = '<span class="dw-done">Dibatalkan.</span>'; });
+        break;
+      }
+      case 'planNo': { const card = b.closest('.dw-plan'); card.innerHTML = '<span class="dw-done">Oke, nggak jadi.</span>'; break; }
       case 'recNo': { const card = b.closest('.dw-rec'); card.innerHTML = '<span class="dw-done">Oke, nggak jadi dicatat.</span>'; break; }
       case 'budSet': {
         let bs; try { bs = JSON.parse(d.b); } catch { break; }
