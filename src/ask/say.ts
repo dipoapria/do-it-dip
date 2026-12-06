@@ -60,7 +60,7 @@ export interface Answer {
   /** The preview of what will be recorded (filled in by the app's parser), and whether it was saved. */
   rec?: { k: string; items: { type: string; cat: string | null; sub: string | null; amount: number; wallet: string; to: string | null; note: string; date: string; fee?: number; feeMem?: number | null; split?: unknown }[]; done?: boolean; ids?: string[] };
   /** A plan change to confirm (what will change, as rows), saved by the app after [Simpan]. */
-  plan?: { title: string; rows: [string, string][]; warn?: string; payload: { op: string; [k: string]: unknown } };
+  plan?: { title: string; rows: [string, string][]; warn?: string; payload: { op: string; [k: string]: unknown }; danger?: boolean; open?: { to: string; id: string } };
   /** A category to stop (on: false) or start (on: true) suggesting. */
   noTip?: { cat: string; on: boolean };
   /** A waterfall: the total before → what changed (+ up, − down) → the total now. */

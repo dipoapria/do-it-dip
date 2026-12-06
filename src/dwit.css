@@ -262,9 +262,12 @@
 .dw-chip:hover{background:color-mix(in srgb,var(--brand) 18%,var(--surface))}
 .dw-chip:active{transform:scale(.94)}
 .dw-chip.dw-alt{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+.dw-chip.dw-danger{display:inline-flex;align-items:center;gap:5px;background:var(--out);color:#fff;border-color:var(--out)}
+.dw-chip.dw-danger:hover{background:color-mix(in srgb,var(--out) 86%,#000)}
+.dw-chip.dw-danger svg{width:14px;height:14px}
 .dw-chips.dw-nx{padding-top:10px;border-top:1px dashed var(--line)}
-:root[data-theme="dark"] .dw-chip:not(.dw-alt),.force-dark .dw-chip:not(.dw-alt){color:var(--brand)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .dw-chip:not(.dw-alt){color:var(--brand)}}
+:root[data-theme="dark"] .dw-chip:not(.dw-alt):not(.dw-danger),.force-dark .dw-chip:not(.dw-alt):not(.dw-danger){color:var(--brand)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .dw-chip:not(.dw-alt):not(.dw-danger){color:var(--brand)}}
 
 .dw-rows{display:flex;flex-direction:column;margin:10px -6px 0}
 .dw-row{width:100%;display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:14px;text-align:left;transition:background .15s,transform .2s var(--spring)}

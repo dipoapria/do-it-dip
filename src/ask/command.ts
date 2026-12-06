@@ -12,6 +12,7 @@ import type { Answer } from './say.ts';
 import type { Query, Read } from './parse.ts';
 import { assetsIn } from './assets.ts';
 import { planCmdAnswer, readPlanCmd } from './plancmd.ts';
+import { editCmdAnswer, readEditCmd } from './editcmd.ts';
 import type { RunwayKit } from './runway.ts';
 import type { Wallet } from '../model.ts';
 
@@ -25,6 +26,9 @@ export function readCommand(raw: string, n: string, debts: { name: string; kind:
   // plans first: "sisihkan 500rb ke dana darurat", "ubah anggaran makan jadi 1jt", "bayar cicilan motor 500rb" (stage 6a-2)
   const plan = readPlanCmd(n, debts);
   if (plan) return { kind: 'plan', plan };
+  // edit or delete a transaction: "hapus yang barusan", "ubah bakso tadi jadi 20rb" (stage 6a-3)
+  const edit = readEditCmd(n);
+  if (edit) return { kind: 'edit', edit };
   // record: "catat bakso 15rb", "tolong catat gaji masuk 8jt", "tambahin es teh 5rb"
   const rec = low.match(/^(?:tolong |coba |dwit,? |dong )?(?:catat|catet|catatkan|catetin|catatin|tambah|tambahin|tambahkan|input|masukin|masukkan|masukan|simpan|rekam)(?:kan)?\s*(?:transaksi|pengeluaran|pemasukan)?\s*:?\s+(.+)$/i);
   // (goals, budgets and debts are the plan commands of a later stage, not transactions)
@@ -53,6 +57,7 @@ const OPENABLE = 'beranda, rekap (atau rekap bulan lalu), dompet, dompet tertent
 export function cmdAnswer(r: Read, lex: Lex, kit: CmdKit): Answer {
   const c = r.q.cmd!, ct = c.text || '', cw = c.what || '';
   if (c.kind === 'later') return { kind: 'chat', text: 'Kurang lengkap nih. Coba misalnya “buat target liburan 5jt sampai juni 2027”, “ubah anggaran makan jadi 1jt”, “sisihkan 500rb ke dana darurat”, atau “bayar cicilan motor 500rb”.' };
+  if (c.kind === 'edit') return editCmdAnswer(r, lex, { today: kit.today, book: r.q.book, wallets: kit.wallets || [], debts: kit.debts, assets: kit.assets });
   if (c.kind === 'plan') return planCmdAnswer(r, lex, { Hey: kit.Hey, today: kit.today, book: r.q.book === 'all' ? 'pribadi' : r.q.book, wallets: kit.wallets || [], goals: kit.goals, debts: kit.debts, budgets: kit.budgets || {}, runway: kit.runway });
   if (c.kind === 'ask') {
     const plain = norm(ct).replace(/(?:rp\.?\s*)?\d+(?:[.,]\d+)*\s*(ribu|rb|rbu|k|juta|jt)?(?![a-z0-9])/g, ' ').replace(/\s+/g, ' ').trim();
@@ -73,6 +78,8 @@ export function cmdAnswer(r: Read, lex: Lex, kit: CmdKit): Answer {
   // open a screen
   const w = norm(cw), to = (k: string, label: string, id?: string, mk?: string): Answer => ({ kind: 'chat', text: `Oke, kubuka ${label}.`, cmd: { kind: 'open', what: cw, to: k, id, mk, label } });
   if (/^(beranda|home|halaman utama|utama|depan|awal)$/.test(w)) return to('tab', 'Beranda', '0');
+  const tid = w.match(/^tx-([0-9a-z][0-9a-z-]*)$/); // "Buka transaksinya" (from an edit)
+  if (tid) return to('tx', 'transaksinya', tid[1]);
   if (/^(rekap|ringkasan|laporan|statistik|grafik)\b/.test(w)) {
     const sp = readTime(w.replace(/^(rekap|ringkasan|laporan|statistik|grafik)\s*/, ''), { today: kit.today }).spans[0];
     const mk = sp && (sp.unit === 'month') ? sp.from.slice(0, 7) : undefined;

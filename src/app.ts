@@ -4181,6 +4181,24 @@ export async function start() {
         const nd = { id: store.newRuleId(), kind: p.kind, name: p.name, amount: p.amount, date: T(), due: '', monthly: 0, wallet: p.wallet || '', note: '', createdAt: Date.now() };
         store.saveDebt(nd); const o = openingTx(nd), t = o ? store.addTx(o) : null; if (t) markFresh([t]);
         out = { msg: nd.kind === 'utang' ? `Utang ke ${nd.name} dicatat` : `Piutang ${nd.name} dicatat`, undo: () => { store.deleteDebt(nd.id); refresh(); } }; // (removes its opening transaction too)
+      } else if (p.op === 'txDel') {
+        // a whole receipt goes at once (its admin fee with a transfer); Urungkan puts every part back
+        if (!p.ids.every((id) => store.data.txs.some((x) => x.id === id))) return null;
+        const gone = p.ids.map((id) => store.deleteTx(id)).filter(Boolean);
+        out = { msg: `${p.what} dihapus`, undo: () => { gone.forEach((t) => store.restoreTx(t)); refresh(); } };
+      } else if (p.op === 'txEdit') {
+        const t = store.data.txs.find((x) => x.id === p.id); if (!t) return null;
+        const before = {}; for (const k of Object.keys(p.patch)) before[k] = t[k];
+        store.updateTx(t.id, p.patch); markFresh([t]);
+        // a category corrected here is remembered, like a correction in the form
+        let unlearn = null;
+        if (p.learn?.key) {
+          const k = p.learn.key, prev = store.data.learned[k], dropped = [];
+          if (k.includes(' ')) for (const w of k.split(' ')) if (store.data.learned[w]) { dropped.push([w, store.data.learned[w]]); store.unlearn(w); }
+          store.learn(k, p.learn.cat, p.learn.sub);
+          unlearn = () => { if (prev) store.learn(k, prev.cat, prev.sub); else store.unlearn(k); dropped.forEach(([w, v]) => store.learn(w, v.cat, v.sub)); };
+        }
+        out = { msg: `${p.what} diubah`, undo: () => { store.updateTx(t.id, before); unlearn?.(); refresh(); } };
       }
       if (out) { refresh(); checkBudgets(false); }
       return out;
@@ -4194,6 +4212,8 @@ export async function start() {
       else if (to === 'budget') { closeSheet(true); goTab(1); later(400, () => sBudget()); }
       else if (to === 'goal') { closeSheet(true); goTab(2); later(400, () => sGoal(id)); }
       else if (to === 'debt') { closeSheet(true); goTab(2); later(400, () => sDebt(id)); }
+      else if (to === 'rcpt') sRcpt(id);
+      else if (to === 'tx') sTx(id);
       else if (to === 'recon') sRecon(id ? { only: id } : {});
       else if (to === 'form' || to === 'manual' || to === 'scan' || to === 'import') { S.editId = null; openComposer(to === 'form' ? 'kalimat' : to === 'scan' ? 'struk' : to === 'import' ? 'impor' : 'manual', cx, cy); }
     },

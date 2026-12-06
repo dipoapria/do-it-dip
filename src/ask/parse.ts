@@ -63,7 +63,7 @@ export interface Query {
     /** Saving and debts: per month (or added to the pace), a lump sum now ('all' = pay it off), reached / paid off by (YYYY-MM), a horizon in months, interest per year. */
     amount?: number; add?: boolean; lump?: number | 'all'; until?: string; horizon?: number; rate?: number };
   /** A command: record (the text to parse), ask whether to record, open a screen (what was said; where it goes). */
-  cmd?: { kind: 'record' | 'ask' | 'open' | 'later' | 'plan'; plan?: { op: 'goalIn' | 'goalOut' | 'goalNew' | 'budgetSet' | 'budgetDel' | 'debtPay' | 'debtIn' | 'debtNew'; amount?: number; name?: string; rest?: string; wallet?: string; all?: boolean; kind?: string }; text?: string; what?: string; soft?: boolean; to?: string; id?: string; mk?: string; label?: string };
+  cmd?: { kind: 'record' | 'ask' | 'open' | 'later' | 'plan' | 'edit'; edit?: { op: 'del' | 'edit'; target: string; id?: string; field?: string; value?: string; all?: boolean }; plan?: { op: 'goalIn' | 'goalOut' | 'goalNew' | 'budgetSet' | 'budgetDel' | 'debtPay' | 'debtIn' | 'debtNew'; amount?: number; name?: string; rest?: string; wallet?: string; all?: boolean; kind?: string }; text?: string; what?: string; soft?: boolean; to?: string; id?: string; mk?: string; label?: string };
   /** "jangan sarankan kesehatan" (off) / "boleh sarankan sewa lagi" (on). */
   tipCfg?: { cat: string; on: boolean };
 }
