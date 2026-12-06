@@ -1223,7 +1223,9 @@ function pvHTML() {
       <div class="fee-in"><input class="field" id="pvFeeIn" inputmode="numeric" placeholder="Jumlah lain, mis. 4.000" autocomplete="off"><button class="btn2" data-a="pvfeeIn" data-i="${i}">Pakai</button></div>
       ${(p.fee || 0) !== (p.feeMem || 0) ? `<button class="chip add" data-a="pvfeeKeep" data-i="${i}"><i data-lucide="pin"></i>${p.fee ? `Jadikan ${rp(p.fee)} biaya biasa rute ini` : 'Rute ini biasanya gratis'}</button>` : ''}</div>` : '';
     const pk = S.nlPick === i && p.type !== 'tf' ? `<div class="picker"><span class="pk-lab">${S.nlCat && CATS[S.nlCat] ? 'Pilih subkategori' : 'Pilih kategori'}</span>${S.nlCat && CATS[S.nlCat] ? pkSubs(S.nlCat) : pkCats()}</div>` : '';
-    return `<div class="pv${prev ? '' : ' new'}"><div class="pv-top"><span class="type ${p.type}">${tl}</span><span class="pv-amt${p.amount ? '' : ' none'}${pop('amt')}">${p.amount ? (p.type === 'in' ? '+' : '') + rp(p.amount) : 'Nominal belum terbaca'}</span></div><div class="pv-note">${esc(p.note)}</div>${p.items ? `<div class="pv-items">${p.items.map((it) => `<div><span>${p.items.length > 1 ? esc(it.name) : ''}${(it.qty || 1) !== 1 ? `<em>${qtyText(it, rp)}</em>` : ''}</span><b>${rp(it.amount)}</b></div>`).join('')}</div>` : ''}<div class="chips">${chips}</div>${pk}${fk}
+    const icOn = p.type === 'out' && (p.items || []).length > 1 && !p.split && S.nlOv[i]?.raw === p.raw && S.nlOv[i]?.per, icIts = p.type === 'out' && (p.items || []).length > 1 && !p.split ? nlIcItems(i, p) : null;
+    const icBlock = icIts ? icToggleHTML(icOn, 'nlIc', i, icIts) + (icOn ? icHTML('nl' + i) : '') : '';
+    return `<div class="pv${prev ? '' : ' new'}"><div class="pv-top"><span class="type ${p.type}">${tl}</span><span class="pv-amt${p.amount ? '' : ' none'}${pop('amt')}">${p.amount ? (p.type === 'in' ? '+' : '') + rp(p.amount) : 'Nominal belum terbaca'}</span></div><div class="pv-note">${esc(p.note)}</div>${p.items ? `<div class="pv-items">${p.items.map((it) => `<div><span>${p.items.length > 1 ? esc(it.name) : ''}${(it.qty || 1) !== 1 ? `<em>${qtyText(it, rp)}</em>` : ''}</span><b>${rp(it.amount)}</b></div>`).join('')}</div>` : ''}<div class="chips">${chips}</div>${pk}${fk}${icBlock}
       ${p.assumed ? `<div class="hint"><i data-lucide="info"></i>Angka tanpa satuan dibaca ribuan: ${rp(p.amount)}</div>` : ''}
       ${p.split ? `<div class="hint learned"><i data-lucide="users"></i>Bagian Anda ${rp(p.amount)} dari ${rp(p.split.total)} · bagi ${p.split.n} orang</div>` : ''}
       ${p.type === 'tf' && p.fee ? `<div class="hint learned"><i data-lucide="receipt"></i>${p.feeSrc === 'mem' ? `Biaya admin ${rp(p.fee)} diingat untuk rute ini. ` : ''}Keluar dari ${esc(W(p.wallet).name)} ${rp(p.amount + p.fee)}, masuk ${esc(W(p.to).name)} ${rp(p.amount)}</div>` : ''}
@@ -1239,7 +1241,7 @@ function amtHTML() { const v = mDigits(S.m), s = fmtN(Number(v) || 0); return 'R
 function mQtyHTML(m) {
   if (m.type === 'tf') return '';
   if (m.rows) return `<span class="lab">Barang</span><div class="mrows">${m.rows.map((r, i) => `<div class="mrow"><input class="field" id="mr-n-${i}" value="${esc(r.name)}" placeholder="Nama barang ${i + 1}" autocomplete="off" aria-label="Nama barang ${i + 1}"><div class="sp-step mq-step"><button data-a="mrq" data-i="${i}" data-d="-1" aria-label="Kurangi jumlah barang ${i + 1}"><i data-lucide="minus"></i></button><b>${qtyStr(r.qty)}</b><button data-a="mrq" data-i="${i}" data-d="1" aria-label="Tambah jumlah barang ${i + 1}"><i data-lucide="plus"></i></button></div><input class="field" id="mr-e-${i}" inputmode="numeric" value="${r.each ? fmtN(r.each) : ''}" placeholder="Harga satuan" autocomplete="off" aria-label="Harga satuan barang ${i + 1}"><button class="icon-btn" data-a="mrDel" data-i="${i}" aria-label="Hapus barang ${i + 1}"><i data-lucide="x"></i></button></div>`).join('')}
-    <button class="chip add" data-a="mrAdd"><i data-lucide="plus"></i>Tambah barang</button></div>`;
+    <button class="chip add" data-a="mrAdd"><i data-lucide="plus"></i>Tambah barang</button></div>${m.type === 'out' && !m.sp?.on && m.rows.length > 1 ? icToggleHTML(!!m.perItem, 'mIc', 0, mIcItems().map((it, k) => ({ ...it, ...(m.rows[k].cat ? {} : guessItem({ name: it.name }, { cat: m.cat, sub: m.sub })) }))) + (m.perItem ? icHTML('m') : '') : ''}`;
   const q = m.qty || 1;
   return `<div class="mq"><div class="mq-top"><span class="lab">Jumlah</span><div class="sp-step mq-step"><button data-a="mq" data-d="-1" aria-label="Kurangi jumlah"><i data-lucide="minus"></i></button><input id="mqIn" inputmode="decimal" value="${qtyStr(q)}" aria-label="Jumlah barang"><button data-a="mq" data-d="1" aria-label="Tambah jumlah"><i data-lucide="plus"></i></button></div><button class="chip add" data-a="mrAdd"><i data-lucide="plus"></i>Tambah barang</button></div>
     <div class="hscroll">${Q_UNITS.map((u) => `<button class="chip ${(m.unit || 'buah') === u ? 'on' : ''}" data-a="mqUnit" data-v="${u}">${u}</button>`).join('')}</div>
@@ -1777,11 +1779,37 @@ function aiCatInfo() {
   return { cats, hints: [...lrn, ...ih].join('\n') };
 }
 const IC = { pick: null, cat: null, sel: new Set() };
-const icItems = (c) => (c === 'st' ? S.struk.form.items : RC.items);
-const icTotal = (c) => (c === 'st' ? S.struk.form.amount : RC.total);
+const icItems = (c) => (c === 'st' ? S.struk.form.items : String(c).startsWith('nl') ? nlIcItems(Number(String(c).slice(2))) : c === 'm' ? mIcItems() : RC.items);
+const icTotal = (c) => (c === 'st' ? S.struk.form.amount : String(c).startsWith('nl') ? nlItems()[Number(String(c).slice(2))]?.amount || 0 : c === 'm' ? mTotal(S.m) : RC.total);
+/* J3: categories per item for a record of several items (sentence box and manual rows), saved like a receipt */
+const NLIC = {};
+/** The items of sentence line `pi` with a category each (guessed once, then kept while the line stays the same). */
+function nlIcItems(pi, p = nlItems()[pi]) {
+  if (!p?.items) return [];
+  const key = p.raw + '|' + p.cat + '|' + p.sub, c = NLIC[pi];
+  if (c && c.key === key) return c.items;
+  const items = p.items.map((it) => ({ ...it, ...guessItem({ name: it.name }, { cat: p.cat, sub: p.sub }) }));
+  NLIC[pi] = { key, items }; return items;
+}
+/** The guessed categories of the items differ (the hint "Atur per barang"). */
+const icMixed = (items) => new Set(items.map((it) => it.cat)).size > 1;
+/** Manual rows as items with a category (the row's own, else the form's). */
+const mIcItems = () => (S.m?.rows || []).map((r) => ({ name: r.name || 'Barang', amount: r.amt ?? Math.round(r.qty * r.each), ...(r.qty !== 1 ? { qty: r.qty } : {}), ...(r.unit ? { unit: r.unit } : {}), cat: r.cat || S.m.cat, sub: r.sub || S.m.sub, src: r.src }));
+/** The per-item switch on a card (with the hint when the guesses differ). */
+const icToggleHTML = (on, act, i, items) => `<button class="sp-toggle ic-toggle ${on ? 'on' : ''}" data-a="${act}" data-i="${i}"><span class="ic"><i data-lucide="tags"></i></span><span><b>Kategori per barang</b><small>${on ? `${new Set(items.map((it) => it.cat + '|' + it.sub)).size} kategori · ketuk chip untuk mengganti` : icMixed(items) ? 'Barangnya beda kategori? Kategorikan tiap barang' : 'Atur kategori tiap barang'}</small></span><span class="sw ${on ? 'on' : ''}"><i></i></span></button>`;
+/** Save items of several categories as one receipt (one part per category); the receipt keeps the record's title. */
+function saveAsParts(items, total, base, title) {
+  icLearn(items); // (corrections are remembered even when everything ends up in one category)
+  const groups = groupByCat(items.filter(icValid), total);
+  if (groups.length < 2) return null;
+  const made = saveParts(groups, { ...base, shop: '' });
+  for (const t of made) store.updateTx(t.id, { rcptName: title });
+  return made;
+}
 const icValid = (it) => it.name.trim() && it.amount > 0;
 function icRedraw(c) {
-  if (c === 'st') { const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; }
+  if (String(c).startsWith('nl')) { refreshPreview(); return; }
+  if (c === 'st' || c === 'm') { const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; }
   else { sheetKey = 'rcedit'; sRcEdit(true); }
 }
 const icChip = (it, i, c) => `<button class="chip cat sm ic-chip ${IC.pick === i ? 'on' : ''}" style="--c:${CATS[it.cat]?.c || '#94A3B8'}" data-a="icPick" data-c="${c}" data-i="${i}"><i data-lucide="${CATS[it.cat]?.i || 'tag'}"></i>${esc(it.sub || '')}<i data-lucide="chevron-down"></i></button>`;
@@ -1803,7 +1831,7 @@ function icHTML(c) {
     ${groups.length > 1 ? `<p class="form-note">Disimpan sebagai ${groups.length} catatan, satu per kategori. Pajak, servis, dan diskon dibagi sebanding, jadi totalnya tetap ${rp(icTotal(c))}.</p>` : ''}</div>`;
 }
 function icSet(c, cat, sub) {
-  const items = icItems(c), targets = IC.pick === 'bulk' ? [...IC.sel] : [IC.pick];
+  const items = c === 'm' ? S.m.rows || [] : icItems(c), targets = IC.pick === 'bulk' ? [...IC.sel] : [IC.pick];
   for (const i of targets) if (items[i]) Object.assign(items[i], { cat, sub, src: 'user' });
   IC.pick = null; IC.cat = null; if (targets.length > 1) IC.sel.clear();
   icRedraw(c);
@@ -3543,6 +3571,8 @@ function bindEvents() {
   document.addEventListener('change', (e) => { if (e.target.id === 'stAmt' && S.struk?.form?.split) spRedraw('st'); });
   // a quantity typed by hand ("1,25" kg): applied when the field is left
   document.addEventListener('change', (e) => {
+    // rows with categories per item: the grouping follows a name or price once the field is left
+    if (/^mr-[ne]-/.test(e.target.id) && S.m?.perItem) { const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; return; }
     if (e.target.id !== 'mqIn' || !S.m) return;
     const q = readQtyIn(e.target.value, S.m.unit || ''); if (q) mSetQty(S.m, q); else toast(/[.,]/.test(e.target.value) ? 'Pecahan hanya untuk kg atau liter' : 'Jumlahnya belum benar');
     const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc;
@@ -3855,11 +3885,15 @@ function onClick(e) {
       store.rememberFee(p.wallet, p.to, p.fee || 0); refreshPreview();
       toast(p.fee ? `${W(p.wallet).name} → ${W(p.to).name} biasanya ${rp(p.fee)}` : `${W(p.wallet).name} → ${W(p.to).name} biasanya gratis`); break;
     }
+    case 'nlIc': { const i = Number(d.i), p = nlItems()[i]; if (!p) break; const ov = S.nlOv[i] && S.nlOv[i].raw === p.raw ? S.nlOv[i] : { raw: p.raw }; S.nlOv[i] = { ...ov, per: !ov.per }; IC.pick = null; IC.cat = null; IC.sel.clear(); refreshPreview(); break; }
+    case 'mIc': { S.m.perItem = !S.m.perItem; if (S.m.perItem) for (const r of S.m.rows || []) if (!r.cat) Object.assign(r, guessItem({ name: r.name || '' }, { cat: S.m.cat, sub: S.m.sub })); IC.pick = null; IC.cat = null; IC.sel.clear(); const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; break; }
     case 'pvwal': { const i = Number(d.i), p = nlItems()[i], ks = WL().map((w) => w.id), nx = ks[(ks.indexOf(p.wallet) + 1) % ks.length]; S.nlOv[i] = { ...(S.nlOv[i] || {}), raw: p.raw, wallet: nx }; refreshPreview(); break; }
     case 'saveNL': {
-      const items = nlItems().filter((p) => p.amount > 0); if (!items.length) break;
+      const all = nlItems(), items = all.filter((p) => p.amount > 0); if (!items.length) break;
       const src = document.querySelector('.pv-amt:not(.none)') || el;
-      const added = items.map((p) => {
+      const added = items.flatMap((p) => {
+        const pi = all.indexOf(p), ov = S.nlOv[pi];
+        if (p.type === 'out' && (p.items || []).length > 1 && !p.split && ov?.raw === p.raw && ov.per) { const its = nlIcItems(pi, p), parts = saveAsParts(its, p.amount, { date: p.date, wallet: p.wallet }, p.note); if (parts) return parts; if (its[0]) { p.cat = its[0].cat; p.sub = its[0].sub; } }
         const t = store.addTx({ date: p.date, type: p.type, cat: p.type === 'tf' ? null : p.cat, sub: p.type === 'tf' ? null : p.sub, amount: p.amount, wallet: p.wallet, to: p.type === 'tf' ? p.to : null, note: p.note, ...(p.split ? { split: p.split } : {}), ...(p.items && p.type !== 'tf' ? { items: p.items } : {}) });
         // the admin fee rides along; the first fee typed for a route becomes its usual fee
         if (p.type === 'tf' && p.fee > 0) { store.setFee(t.id, p.fee); if (p.feeMem == null) store.rememberFee(p.wallet, p.to, p.fee); }
@@ -3911,7 +3945,14 @@ function onClick(e) {
       if (!amt) break;
       const note = sv ? sv.note : m.note.trim() || tfNote({ note: 'Transfer', to: m.to });
       if (m.type === 'out' && !S.editId && m.sp?.on) { saveSplitManual(m, amt, note, el, sv?.items); break; }
-      const rec = { date: m.date, type: m.type, cat: m.type === 'tf' ? null : m.cat, sub: m.type === 'tf' ? null : m.sub, amount: amt, wallet: m.wallet, to: m.type === 'tf' ? m.to : null, note, ...(sv?.items || S.editId ? { items: sv?.items } : {}) };
+      // rows with categories per item: saved as one receipt, one part per category (an edited record is replaced)
+      let rec0cat = m.cat, rec0sub = m.sub;
+      if (m.type === 'out' && m.rows && m.perItem) {
+        const parts = saveAsParts(mIcItems(), amt, { date: m.date, wallet: m.wallet }, note);
+        if (!parts) { const one = mIcItems()[0]; if (one) { rec0cat = one.cat; rec0sub = one.sub; } }
+        if (parts) { if (S.editId) store.deleteTx(S.editId); markFresh(parts); const src = $('mamt'), was = S.editId; S.m = null; if (was) { closeComposer(); refresh(); toast('Perubahan disimpan'); } else celebrate(rp(amt), 'out', src, `Tercatat: ${rp(amt)} · ${parts.length} kategori`); break; }
+      }
+      const rec = { date: m.date, type: m.type, cat: m.type === 'tf' ? null : rec0cat, sub: m.type === 'tf' ? null : rec0sub, amount: amt, wallet: m.wallet, to: m.type === 'tf' ? m.to : null, note, ...(sv?.items || S.editId ? { items: sv?.items } : {}) };
       const fee = m.type === 'tf' ? mFee(m) : 0, mem = m.type === 'tf' ? store.routeFee(m.wallet, m.to) : null;
       if (S.editId) { const t = store.updateTx(S.editId, rec); if (t) { if (t.type === 'tf') store.setFee(t.id, fee); markFresh([t]); } S.m = null; closeComposer(); refresh(); toast('Perubahan disimpan'); break; }
       const t = store.addTx(rec); markFresh([t]);
@@ -4217,7 +4258,7 @@ export async function start() {
     openPlan: (kind, id) => { closeSheet(true); goTab(kind === 'budget' ? 1 : 2); later(400, () => (kind === 'budget' ? sBudget() : kind === 'goal' ? sGoal(id) : sDebt(id))); },
     refresh: () => { refresh(); checkBudgets(false); },
     // commands from Dwit: the same parser and saving as the quick-record box
-    parse: (text) => parseText(text, ctx()).map((p) => { if (p.type === 'tf') { p.note = tfNote(p); p.feeMem = store.routeFee(p.wallet, p.to); if (!(p.fee > 0) && p.feeMem) p.fee = p.feeMem; } return p; }),
+    parse: (text) => parseText(text, ctx()).map((p) => { if (p.type === 'tf') { p.note = tfNote(p); p.feeMem = store.routeFee(p.wallet, p.to); if (!(p.fee > 0) && p.feeMem) p.fee = p.feeMem; } if (p.type === 'out' && (p.items || []).length > 1) p.mixed = icMixed(p.items.map((it) => guessItem({ name: it.name }, { cat: p.cat, sub: p.sub }))); return p; }),
     record: (items) => {
       const added = items.map((p) => {
         const t = store.addTx({ date: p.date, type: p.type, cat: p.type === 'tf' ? null : p.cat, sub: p.type === 'tf' ? null : p.sub, amount: p.amount, wallet: p.wallet, to: p.type === 'tf' ? p.to : null, note: p.note, ...(p.split ? { split: p.split } : {}), ...(p.items && p.type !== 'tf' ? { items: p.items } : {}) });
