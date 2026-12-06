@@ -2,7 +2,7 @@
 // Dwit, the assistant (UI): a floating button that can be dragged to either edge, and a chat screen that opens from
 // it. Every answer is computed on this device by src/ask; this file only draws it. The chat history stays on this
 // device (localStorage, 50 entries); the nickname is a synced setting, the rest are device settings.
-import { ask, catOfPhrase, describe, firstQuestions, makeLex, norm, rs, swapSubject, worthAt } from './ask/index.ts';
+import { ask, catOfPhrase, describe, firstQuestions, makeLex, norm, periodStarters, rekapTarget, rs, swapSubject, worthAt } from './ask/index.ts';
 import { BOOKS, CATS } from './model.ts';
 import { BLN, HARI_P, esc, todayStr } from './format.ts';
 import * as store from './store.ts';
@@ -19,6 +19,9 @@ type Api = {
   openForm?: (text: string) => void; go?: (to: string, id?: string, mk?: string) => void;
   /** A plan change from a confirmed preview: returns what to say and how to take it back. */
   plan?: (payload: any) => { msg: string; undo: () => void } | null;
+  /** The laptop (stage 6b): open the phone panel next to Dwit, show a period / category / day on the rekap, and the
+   *  period the rekap shows. */
+  phone?: () => void; deskShow?: (t: any) => boolean; deskPeriod?: () => { mode: 'month' | 'year'; mk: string; year: number };
 };
 let api: Api;
 let fab, root, body, input, pop;
@@ -29,6 +32,12 @@ const app = () => $('app');
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = () => window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+/** The laptop dashboard is on screen (Dwit is then a panel on the right of it). */
+const deskOn = () => document.body.classList.contains('desk');
+const phoneOpen = () => document.body.classList.contains('phone-open');
+/** The panel's width on the laptop: dragged by its left edge, remembered on this device. */
+const clampW = (w) => Math.round(Math.max(340, Math.min(w || 420, Math.min(760, window.innerWidth * 0.6))));
+const deskW = () => clampW(store.data.settings.dwDeskW || 420);
 
 /** Dwit's face: two eyes (they blink) and a smile, drawn on the round badge behind it. */
 const FACE = '<svg class="dw-face" viewBox="0 0 40 40" aria-hidden="true"><g class="dw-eyes"><ellipse cx="14.2" cy="17.6" rx="2.7" ry="3.5"/><ellipse cx="25.8" cy="17.6" rx="2.7" ry="3.5"/></g><path class="dw-smile" d="M14.6 24.4q5.4 3.8 10.8 0"/></svg>';
@@ -66,6 +75,16 @@ function remember(q, a) { hist().push({ q, a, at: Date.now() }); saveHist(); }
 // short amounts from rs() ("18rb", "1,5jt", "Rp500") and exact ones ("Rp1.234.567"): blurred when amounts are hidden
 const MONEY = /(−?Rp[\d.,]+|−?\d+(?:,\d+)?(?:rb|jt|M)(?![a-z]))/g;
 const rich = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(MONEY, '<span class="m">$1</span>');
+/** Every amount in drawn HTML (labels, buttons, rows, the question asked) marked so it blurs when amounts are hidden;
+ *  only text between tags is touched, and amounts already marked are left as they are. */
+function markMoney(html) {
+  let prev = '', svg = 0;
+  return html.split(/(<[^>]+>)/).map((part) => {
+    if (part.startsWith('<')) { prev = part; if (/^<svg\b/i.test(part)) svg++; else if (/^<\/svg>/i.test(part)) svg = Math.max(0, svg - 1); return part; }
+    if (svg || /^<[a-z][^>]*\bclass="(?:[^"]*\s)?m(?:\s[^"]*)?"/.test(prev)) return part; // (never inside a chart's SVG)
+    return part.replace(MONEY, '<span class="m">$1</span>');
+  }).join('');
+}
 function dayLbl(ts) {
   const d = new Date(ts), k = todayStr(d); if (k === todayStr()) return 'Hari ini';
   const y = new Date(); y.setDate(y.getDate() - 1); if (k === todayStr(y)) return 'Kemarin';
@@ -89,12 +108,12 @@ function introHTML() {
   if (askNick) D.wantNick = true;
   const chips = askNick
     ? [...(s.name ? [`<button class="dw-chip" data-dw="nick" data-v="${esc(s.name)}">Panggil aku ${esc(s.name)}</button>`] : []), '<button class="dw-chip dw-alt" data-dw="nickSkip">Nanti aja</button>']
-    : firstQuestions(env(), 4).map((c) => chip(c));
+    : (deskOn() && api.deskPeriod ? periodStarters(api.deskPeriod(), todayStr()) : firstQuestions(env(), 4)).map((c) => chip(c));
   return `<div class="dw-hero"><span class="dw-av dw-avl">${FACE}</span><h2>${greet()}${nick ? ', ' + esc(nick) : ''}!</h2>
-    <p>${askNick ? 'Aku <b>Dwit</b>, teman ngecek catatan keuanganmu. Sebelum mulai — enaknya aku panggil kamu apa?' : 'Tanya apa aja soal catatanmu. Angkanya aku hitung sendiri dari catatan di HP ini.'}</p>
+    <p>${askNick ? 'Aku <b>Dwit</b>, teman ngecek catatan keuanganmu. Sebelum mulai — enaknya aku panggil kamu apa?' : `Tanya apa aja soal catatanmu. Angkanya aku hitung sendiri dari catatan di ${deskOn() ? 'perangkat' : 'HP'} ini.`}</p>
     <div class="dw-chips dw-cc">${chips.join('')}</div></div>`;
 }
-const meHTML = (q, fresh = false) => `<div class="dw-me${fresh ? ' dw-new' : ''}"><span>${esc(q)}</span></div>`;
+const meHTML = (q, fresh = false) => `<div class="dw-me${fresh ? ' dw-new' : ''}"><span>${markMoney(esc(q))}</span></div>`;
 function rowHTML(r) {
   const c = r.type === 'tf' ? { c: '#3D7BFF', i: 'arrow-left-right' } : CATS[r.cat] || { c: '#94A3B8', i: 'tag' };
   const sign = r.type === 'in' ? '+' : r.type === 'out' ? '−' : '';
@@ -119,9 +138,10 @@ function botHTML(a, fresh = false) {
   if (a.teach && a.teachAsk) out.push(`<div class="dw-chips dw-teach"><button class="dw-chip" data-dw="teachSave" data-t="${esc(JSON.stringify(a.teach))}">${a.teachAsk === 'remember' ? 'Ingat' : 'Simpan'}</button><button class="dw-chip dw-alt" data-dw="teachNo">${a.teachAsk === 'remember' ? 'Sekali ini saja' : 'Batal'}</button></div>`);
   if (a.taughtList) out.push(taughtHTML());
   if (a.confirm && fresh) out.push('<div class="dw-chips dw-teach"><button class="dw-chip" data-dw="budYes">Ya, pasang</button><button class="dw-chip dw-alt" data-dw="budNo">Batal</button></div>');
+  if (a.rekap && deskOn()) out.push(`<div class="dw-chips"><button class="dw-chip dw-alt dw-rk" data-dw="rekap" data-r="${esc(JSON.stringify(a.rekap))}"><i data-lucide="layout-dashboard"></i>Tampilkan di rekap</button></div>`);
   if (a.next?.length) out.push(`<div class="dw-chips dw-nx">${a.next.map((c) => chip(c)).join('')}</div>`);
   if (a.asked && !['chat', 'unknown', 'soon'].includes(a.kind)) out.push(`<button class="dw-wrong" data-dw="wrong" data-q="${esc(a.asked)}" data-s="${esc(a.said || '')}">Bukan ini maksudku</button>`);
-  return `<div class="dw-bot dw-k-${a.kind}${fresh ? ' dw-new' : ''}"><span class="dw-av">${FACE}</span><div class="dw-card">${out.join('')}</div></div>`;
+  return `<div class="dw-bot dw-k-${a.kind}${fresh ? ' dw-new' : ''}"><span class="dw-av">${FACE}</span><div class="dw-card">${markMoney(out.join(''))}</div></div>`;
 }
 
 /* ---------------- price chart: a line with dots, first and last labelled, tap a dot for its date and price ---------------- */
@@ -277,7 +297,7 @@ function setBudgets(bs) {
   for (const i of bs.items) next[i.cat] = i.sug;
   const save = (b) => (own ? store.setSetting('budgets', b) : store.setSetting('bookBudgets', { ...(store.data.settings.bookBudgets || {}), [bs.book]: b }));
   save(next); api.refresh?.();
-  api.toast(`${bs.items.length} anggaran dipasang`, () => { save(before); api.refresh?.(); });
+  toast(`${bs.items.length} anggaran dipasang`, () => { save(before); api.refresh?.(); });
 }
 /** Stop (on: false) or start suggesting a category; synced with the backup. */
 function setNoTip(cat, on) {
@@ -360,8 +380,10 @@ function answerFor(text, tm) {
   const r = ask(text, env(), D.ctx?.read || null, { taughtMode: tm || undefined });
   D.last = r;
   r.answer.asked = r.follow || text; r.answer.said = (r.read.subj || []).join(' ');
-  if (r.answer.forget) { const e = removeTaught(r.answer.forget); if (e) api.toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); }
+  if (r.answer.forget) { const e = removeTaught(r.answer.forget); if (e) toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); }
   if (!['chat', 'unknown', 'soon'].includes(r.answer.kind)) D.ctx = { read: r.read, at: Date.now() };
+  // where it points on the laptop's rekap (the button shows on the laptop only)
+  try { const g = rekapTarget(r.read, r.answer, api.curBook()); if (g) r.answer.rekap = g; } catch (e) { console.error(e); }
   if (r.answer.nick) { setNick(r.answer.nick); return r.answer; }
   // payday: Dwit asked for it (remember the question), or it was said (save it; the question is asked again after)
   if (r.answer.payAsk) D.payWait = r.answer.payAsk;
@@ -410,7 +432,7 @@ function send(text, label, opt = {}) {
     body.insertAdjacentHTML('beforeend', botHTML(a, true)); api.icons();
     remember(shown, a); syncInput(); scrollToLast();
     if (fix) { D.fix = null; if (D.last && !['chat', 'unknown', 'soon'].includes(a.kind)) offerRemember(fix.said, D.last, shown); }
-    if (D.openPend) { const c = D.openPend; D.openPend = null; setTimeout(() => { dwitClose(); setTimeout(() => api.go?.(c.to, c.id, c.mk), 260); }, reduced() ? 0 : 650); }
+    if (D.openPend) { const c = D.openPend; D.openPend = null; setTimeout(() => leave(() => api.go?.(c.to, c.id, c.mk)), reduced() ? 0 : deskOn() ? 300 : 650); }
     if (a.payDay && D.payWait) { const again = D.payWait; D.payWait = null; setTimeout(() => send(again), reduced() ? 0 : 500); }
   }, reduced() ? 0 : 380 + Math.min(480, text.length * 9));
 }
@@ -478,26 +500,98 @@ function closePop() { if (!pop || pop.hidden) return; pop.hidden = true; root.qu
 /* ---------------- open / close ---------------- */
 function fabCenter() { return { x: D.fx + FS / 2, y: D.fy + FS / 2 }; }
 function reach(c) { const W = app().clientWidth, H = app().clientHeight; return Math.hypot(Math.max(c.x, W - c.x), Math.max(c.y, H - c.y)) + 8; }
-export function dwitOpen() {
+export function dwitOpen(opt = {}) {
   if (D.open || !root) return; D.open = true; D.tok++;
   if (D.closedAt && Date.now() - D.closedAt > CTX_MS) D.ctx = null;
   root.getAnimations?.().forEach((a) => a.cancel());
-  render(); root.hidden = false; fab.classList.add('dw-gone'); vvSync(); scrollEnd();
+  render(); root.hidden = false; fab.classList.add('dw-gone');
+  // the laptop: a panel that slides in from the right and pushes the rekap aside
+  if (deskOn()) {
+    document.body.classList.add('dw-docked'); syncHid(); scrollEnd();
+    if (!store.data.settings.dwDeskOpen) store.setSetting('dwDeskOpen', true);
+    if (!reduced() && !opt.instant) root.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.16,1,.3,1)' });
+    if (finePointer() && !opt.instant) setTimeout(() => input.focus(), 250);
+    return;
+  }
+  vvSync(); scrollEnd();
   if (!reduced()) { const c = fabCenter(); root.animate([{ clipPath: `circle(${FS / 2}px at ${c.x}px ${c.y}px)` }, { clipPath: `circle(${reach(c)}px at ${c.x}px ${c.y}px)` }], { duration: 560, easing: 'cubic-bezier(.16,1,.3,1)' }); }
   if (finePointer()) setTimeout(() => input.focus(), 250);
 }
+/** The "Tanya Dwit" button on the laptop rekap: open or close the panel. */
+export function dwitToggle() { if (D.open) dwitClose(); else dwitOpen(); }
 function dwitClose() {
   if (!D.open) return; D.open = false; D.closedAt = Date.now(); input.blur(); closePop();
   const tok = ++D.tok;
   const done = () => { if (tok !== D.tok) return; D.tok++; root.hidden = true; root.getAnimations?.().forEach((a) => a.cancel()); root.classList.remove('dw-kb'); root.style.cssText = ''; fab.classList.remove('dw-gone'); };
+  if (deskOn()) {
+    document.body.classList.remove('dw-docked');
+    if (store.data.settings.dwDeskOpen) store.setSetting('dwDeskOpen', false);
+    if (reduced()) { done(); return; }
+    const an = root.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 320, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' });
+    an.onfinish = done; setTimeout(done, 460); return;
+  }
   if (reduced()) { done(); return; }
   const c = fabCenter();
   const an = root.animate([{ clipPath: `circle(${reach(c)}px at ${c.x}px ${c.y}px)` }, { clipPath: `circle(${FS / 2}px at ${c.x}px ${c.y}px)` }], { duration: 380, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' });
   an.onfinish = done; setTimeout(done, 520);
 }
+/** Opening a screen from Dwit: on the phone Dwit closes first; on the laptop the phone panel opens next to it. */
+function leave(fn, wait = 260) {
+  if (deskOn()) { const was = phoneOpen(); api.phone?.(); setTimeout(fn, was ? 0 : 320); return; }
+  dwitClose(); setTimeout(fn, wait);
+}
+/** A short message with Urungkan: the app's own on the phone; on the laptop (where the phone screen may be hidden)
+ *  a toast at the top of Dwit's panel. */
+function toast(msg, undo) {
+  const el = root?.querySelector('.dw-toast');
+  if (!deskOn() || !el || !D.open) { api.toast(msg, undo); return; }
+  el.innerHTML = `<i data-lucide="sparkles"></i><span>${markMoney(esc(msg))}</span>${undo ? '<button class="dw-undo" type="button">Urungkan</button>' : ''}`; api.icons();
+  el.classList.remove('dw-show'); void el.offsetWidth; el.classList.add('dw-show');
+  clearTimeout(D.toastT); D.toastT = setTimeout(() => el.classList.remove('dw-show'), undo ? 4500 : 2400);
+  if (undo) el.querySelector('.dw-undo').onclick = (e) => { e.stopPropagation(); el.classList.remove('dw-show'); undo(); };
+}
+/** Amounts hidden on the rekap (the eye button) are hidden in the panel too. */
+function syncHid() { root.classList.toggle('hid', deskOn() && !!$('desk')?.classList.contains('hid')); }
+/** Between the phone and the laptop layout: the button and the screen move to the page (laptop) or back into the
+ *  app (phone). The laptop panel opens again if it was left open there. */
+function relocate() {
+  const desk = deskOn(), host = desk ? document.body : app();
+  D.desk = desk;
+  if (!host || !root) return;
+  if (root.parentNode !== host) {
+    if (D.open) { D.open = false; D.tok++; root.getAnimations?.().forEach((a) => a.cancel()); root.hidden = true; root.style.cssText = ''; fab.classList.remove('dw-gone'); }
+    document.body.classList.remove('dw-docked');
+    host.appendChild(fab); host.appendChild(root);
+  }
+  root.classList.toggle('dw-dk', desk); fab.classList.toggle('dw-dk', desk);
+  const cb = root.querySelector('[data-dw="close"]');
+  cb.innerHTML = `<i data-lucide="${desk ? 'panel-right-close' : 'chevron-down'}"></i>`; cb.setAttribute('aria-label', desk ? 'Tutup panel Dwit' : 'Tutup Dwit');
+  root.querySelector('.dw-ht small').textContent = desk ? 'Baca catatan di perangkat ini saja' : 'Baca catatan di HP ini saja';
+  api.icons(); syncHid();
+  if (desk) document.body.style.setProperty('--dww', deskW() + 'px');
+  place();
+  if (desk && store.data.settings.dwDeskOpen && !D.open) dwitOpen({ instant: true });
+}
+/** The laptop panel's left edge: drag to make it wider or narrower. */
+function bindGrip(grip) {
+  grip.addEventListener('pointerdown', (e) => {
+    if (!deskOn() || e.button > 0) return;
+    e.preventDefault(); try { grip.setPointerCapture(e.pointerId); } catch { /* gone */ }
+    document.body.classList.add('dw-resizing');
+    let w = deskW();
+    const mv = (ev) => { w = clampW(window.innerWidth - ev.clientX); document.body.style.setProperty('--dww', w + 'px'); };
+    const up = () => {
+      grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+      document.body.classList.remove('dw-resizing'); store.setSetting('dwDeskW', w);
+    };
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  });
+  // (double click: back to the usual width)
+  grip.addEventListener('dblclick', () => { store.setSetting('dwDeskW', 420); document.body.style.setProperty('--dww', deskW() + 'px'); });
+}
 /** iPhone keyboard: the screen keeps its height, so Dwit is fitted to the part that is still visible. */
 function vvSync() {
-  const vv = window.visualViewport; if (!vv || !D.open) return;
+  const vv = window.visualViewport; if (!vv || !D.open || deskOn()) return;
   if (window.innerHeight - vv.height > 80) {
     const r = app().getBoundingClientRect();
     root.style.top = Math.max(0, vv.offsetTop - r.top) + 'px'; root.style.height = vv.height + 'px'; root.style.bottom = 'auto'; root.classList.add('dw-kb');
@@ -505,12 +599,16 @@ function vvSync() {
 }
 
 /* ---------------- the floating button ---------------- */
-function bounds() { const W = app().clientWidth, H = app().clientHeight, tb = $('tabbar')?.offsetHeight || 90; return { W, H, minY: 84, maxY: Math.max(84, H - tb - FS - 12) }; }
+function bounds() {
+  if (deskOn()) { const W = window.innerWidth, H = window.innerHeight; return { W, H, minY: 96, maxY: Math.max(96, H - FS - 24) }; }
+  const W = app().clientWidth, H = app().clientHeight, tb = $('tabbar')?.offsetHeight || 90; return { W, H, minY: 84, maxY: Math.max(84, H - tb - FS - 12) };
+}
+const posKey = () => (deskOn() ? 'dwDeskPos' : 'dwPos');
 function setFab(x, y) { D.fx = x; D.fy = y; fab.style.setProperty('--x', x + 'px'); fab.style.setProperty('--y', y + 'px'); }
 function place() {
   if (!fab) return;
-  const b = bounds(), p = store.data.settings.dwPos || { s: 'r', y: 1 };
-  setFab(p.s === 'l' ? 12 : b.W - FS - 12, Math.round(b.minY + (b.maxY - b.minY) * Math.min(1, Math.max(0, p.y))));
+  const b = bounds(), p = store.data.settings[posKey()] || { s: 'r', y: 1 }, edge = deskOn() ? 24 : 12;
+  setFab(p.s === 'l' ? edge : b.W - FS - edge, Math.round(b.minY + (b.maxY - b.minY) * Math.min(1, Math.max(0, p.y))));
 }
 function bindFab() {
   fab.addEventListener('pointerdown', (e) => {
@@ -528,17 +626,17 @@ function bindFab() {
       if (!st.moved) return;
       fab.classList.remove('dw-drag'); D.dragged = true; setTimeout(() => (D.dragged = false), 80);
       const b = bounds(), y = Math.max(0, Math.min(1, (D.fy - b.minY) / Math.max(1, b.maxY - b.minY)));
-      store.setSetting('dwPos', { s: D.fx + FS / 2 < b.W / 2 ? 'l' : 'r', y: Math.round(y * 1000) / 1000 }); place();
+      store.setSetting(posKey(), { s: D.fx + FS / 2 < b.W / 2 ? 'l' : 'r', y: Math.round(y * 1000) / 1000 }); place();
     };
     fab.addEventListener('pointermove', mv); fab.addEventListener('pointerup', up); fab.addEventListener('pointercancel', up);
   });
   fab.addEventListener('click', (e) => { e.stopPropagation(); if (!D.dragged) dwitOpen(); });
   // smaller while the page scrolls, so it covers less
   document.addEventListener('scroll', (e) => {
-    const t = e.target; if (D.open || !t.closest || !(t.closest('#track') || t.closest('#drill'))) return;
+    const t = e.target; if (D.open || !t.closest || !(t.closest('#track') || t.closest('#drill') || (deskOn() && t.id === 'desk'))) return;
     fab.classList.add('dw-mini'); clearTimeout(D.miniT); D.miniT = setTimeout(() => fab.classList.remove('dw-mini'), 900);
   }, true);
-  window.addEventListener('resize', place);
+  window.addEventListener('resize', () => { place(); if (deskOn()) document.body.style.setProperty('--dww', deskW() + 'px'); });
 }
 
 /* ---------------- setup ---------------- */
@@ -563,6 +661,7 @@ export function initDwit(a: Api) {
       <span class="dw-av">${FACE}</span><div class="dw-ht"><b>Dwit</b><small>Baca catatan di HP ini saja</small></div>
       <button class="dw-ib" data-dw="menu" aria-label="Pengaturan Dwit" aria-expanded="false"><i data-lucide="sliders-horizontal"></i></button>
       <div class="dw-pop" id="dwPop" hidden></div></div>
+    <div class="dw-grip" aria-hidden="true" title="Tarik untuk mengubah lebar (klik dua kali: lebar biasa)"></div><div class="dw-toast" role="status" aria-live="polite"></div>
     <div class="dw-body" id="dwBody"></div>
     <form class="dw-in" id="dwForm" autocomplete="off">
       <input id="dwIn" type="text" enterkeyhint="send" maxlength="200" autocomplete="off" aria-label="Pertanyaan untuk Dwit">
@@ -572,6 +671,11 @@ export function initDwit(a: Api) {
   setTimeout(saveWorth, 9000);
   body = $('dwBody'); input = $('dwIn'); pop = $('dwPop');
   bindFab(); place(); requestAnimationFrame(place);
+  bindGrip(root.querySelector('.dw-grip'));
+  // the laptop dashboard comes and goes with the window size: move with it
+  new MutationObserver(() => { if (deskOn() !== D.desk) relocate(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('dip:rekap', () => { if (D.open && deskOn()) refreshHero(); });
+  relocate();
   $('dwForm').addEventListener('submit', (e) => { e.preventDefault(); send(input.value); });
   input.addEventListener('input', syncInput);
   input.addEventListener('focus', () => setTimeout(() => { vvSync(); scrollEnd(); }, 300));
@@ -593,20 +697,21 @@ export function initDwit(a: Api) {
         const ids = api.record(pick), e = recEntry(card.dataset.k);
         if (e) { e.a.rec = { ...e.a.rec, items: pick, done: true, ids }; saveHist(); }
         card.innerHTML = `<span class="dw-done">Tercatat ✓ ${pick.length > 1 ? `${pick.length} transaksi` : `${esc(rs(pick[0].amount))}`}</span>`;
-        api.toast(pick.length > 1 ? `${pick.length} transaksi tercatat` : `Tercatat ${rs(pick[0].amount)}`, () => { api.unrecord?.(ids); if (e) { e.a.rec = { ...e.a.rec, done: false, ids: [] }; saveHist(); } card.innerHTML = '<span class="dw-done">Dibatalkan.</span>'; });
+        toast(pick.length > 1 ? `${pick.length} transaksi tercatat` : `Tercatat ${rs(pick[0].amount)}`, () => { api.unrecord?.(ids); if (e) { e.a.rec = { ...e.a.rec, done: false, ids: [] }; saveHist(); } card.innerHTML = '<span class="dw-done">Dibatalkan.</span>'; });
         break;
       }
-      case 'recForm': { const card = b.closest('.dw-rec'), e = recEntry(card.dataset.k); const text = e?.a?.cmd?.text || ''; dwitClose(); setTimeout(() => api.openForm?.(text), 260); break; }
+      case 'recForm': { const card = b.closest('.dw-rec'), e = recEntry(card.dataset.k); const text = e?.a?.cmd?.text || ''; leave(() => api.openForm?.(text)); break; }
       case 'planSave': {
         const card = b.closest('.dw-plan'); let pl; try { pl = JSON.parse(card.dataset.p); } catch { break; }
         const res = api.plan?.(pl); if (!res) { card.innerHTML = '<span class="dw-done">Nggak bisa disimpan — datanya sudah berubah.</span>'; break; }
         const e = hist().find((m) => m.a?.plan && JSON.stringify(m.a.plan.payload) === card.dataset.p && !m.a.plan.done);
         if (e) { e.a.plan = { ...e.a.plan, done: true }; saveHist(); }
         card.innerHTML = `<span class="dw-done">${pl.op === 'txDel' ? `Terhapus ✓ ${esc(pl.what || '')}` : `Tersimpan ✓ ${esc(res.msg)}`}</span>`;
-        api.toast(res.msg, () => { res.undo(); if (e) { e.a.plan = { ...e.a.plan, done: false }; saveHist(); } card.innerHTML = '<span class="dw-done">Dibatalkan.</span>'; });
+        toast(res.msg, () => { res.undo(); if (e) { e.a.plan = { ...e.a.plan, done: false }; saveHist(); } card.innerHTML = '<span class="dw-done">Dibatalkan.</span>'; });
         break;
       }
-      case 'planOpen': { const to = d.to, id = d.id; dwitClose(); setTimeout(() => (to === 'rcpt' ? api.openRcpt?.(id) : api.openTx?.(id)), 260); break; }
+      case 'planOpen': { const to = d.to, id = d.id; leave(() => (to === 'rcpt' ? api.openRcpt?.(id) : api.openTx?.(id))); break; }
+      case 'rekap': { let t; try { t = JSON.parse(d.r); } catch { break; } if (!api.deskShow?.(t)) toast('Periode itu belum ada catatannya di rekap'); break; }
       case 'planNo': { const card = b.closest('.dw-plan'); card.innerHTML = '<span class="dw-done">Oke, nggak jadi.</span>'; break; }
       case 'recNo': { const card = b.closest('.dw-rec'); card.innerHTML = '<span class="dw-done">Oke, nggak jadi dicatat.</span>'; break; }
       case 'budSet': {
@@ -623,10 +728,10 @@ export function initDwit(a: Api) {
       case 'tipNo': {
         const name = CATS[d.c]?.n || d.c; setNoTip(d.c, false);
         b.closest('.dw-tips')?.querySelectorAll('.dw-tip').forEach((card) => { if (card.querySelector(`[data-dw="tipNo"][data-c="${d.c}"]`)) card.innerHTML = `<span class="dw-done">Oke, ${esc(name)} nggak akan kusarankan lagi.</span>`; });
-        api.toast(`${name} nggak disarankan lagi`, () => setNoTip(d.c, true)); break;
+        toast(`${name} nggak disarankan lagi`, () => setNoTip(d.c, true)); break;
       }
       case 'teachNo': { const box = b.closest('.dw-teach'); if (box) box.innerHTML = '<span class="dw-done">Oke, nggak disimpan.</span>'; break; }
-      case 'teachDel': { const e = removeTaught(d.w); b.closest('.dw-tg')?.remove(); if (e) api.toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); break; }
+      case 'teachDel': { const e = removeTaught(d.w); b.closest('.dw-tg')?.remove(); if (e) toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); break; }
       case 'taughtList': closePop(); send('apa saja yang sudah kuajarkan', 'Kata yang sudah kuajarkan'); break;
       case 'fixType': D.fixWait = true; syncInput(); input.focus(); break;
       case 'wrong': {
@@ -651,9 +756,9 @@ export function initDwit(a: Api) {
       }
       case 'mode': store.setSetting('dwCompact', d.v === '1'); pop.innerHTML = popHTML(); api.icons(); { const sc = body.scrollTop; render(); body.scrollTop = sc; } break;
       case 'clear': {
-        closePop(); const bak = hist().slice(); if (!bak.length) { api.toast('Riwayat obrolan sudah kosong'); break; }
+        closePop(); const bak = hist().slice(); if (!bak.length) { toast('Riwayat obrolan sudah kosong'); break; }
         D.hist = []; saveHist(); render();
-        api.toast('Riwayat obrolan Dwit dihapus', () => { D.hist = bak; saveHist(); render(); scrollEnd(); });
+        toast('Riwayat obrolan Dwit dihapus', () => { D.hist = bak; saveHist(); render(); scrollEnd(); });
         break;
       }
       case 'pt': chartTap(b); break;
@@ -661,28 +766,30 @@ export function initDwit(a: Api) {
       case 'c2': chart2Tap(b); break;
       case 'pj': projTap(b); break;
       case 'det': { const open = b.classList.toggle('dw-on'); b.setAttribute('aria-expanded', String(open)); b.nextElementSibling?.classList.toggle('dw-show', open); break; }
-      case 'wal': dwitClose(); api.openWallet?.(d.id); break;
-      case 'asset': dwitClose(); api.openAsset?.(d.id); break;
-      case 'plan': dwitClose(); api.openPlan?.(d.kind, d.id); break;
+      case 'wal': leave(() => api.openWallet?.(d.id), 0); break;
+      case 'asset': leave(() => api.openAsset?.(d.id), 0); break;
+      case 'plan': leave(() => api.openPlan?.(d.kind, d.id), 0); break;
       case 'row': {
         const book = d.book || 'pribadi';
-        if (book !== api.curBook()) { api.toast(`Ini ada di buku ${(BOOKS[book] || { n: book }).n}. Pindah ke buku itu dulu untuk membukanya.`); break; }
-        if (!store.data.txs.some((t) => t.id === d.id)) { api.toast('Transaksi ini sudah tidak ada'); break; }
-        if (d.rcpt && store.data.txs.filter((t) => t.rcpt === d.rcpt).length > 1) api.openRcpt(d.rcpt); else api.openTx(d.id);
+        if (book !== api.curBook()) { toast(`Ini ada di buku ${(BOOKS[book] || { n: book }).n}. Pindah ke buku itu dulu untuk membukanya.`); break; }
+        if (!store.data.txs.some((t) => t.id === d.id)) { toast('Transaksi ini sudah tidak ada'); break; }
+        const open = () => (d.rcpt && store.data.txs.filter((t) => t.rcpt === d.rcpt).length > 1 ? api.openRcpt(d.rcpt) : api.openTx(d.id));
+        if (deskOn()) leave(open); else open(); // (on the phone the sheet opens over Dwit)
         break;
       }
     }
   });
   // Esc closes Dwit (an open sheet above it closes first, by the app's own handler)
   window.addEventListener('keydown', (e) => {
-    if (!D.open) return;
+    if (!D.open || document.body.classList.contains('dk-presenting')) return; // (Esc ends a presentation first)
     if (e.key === 'Escape') {
       if ($('layer')?.innerHTML) return;
+      if (deskOn() && phoneOpen() && !root.contains(e.target)) return; // (the phone panel next to it closes first)
       e.preventDefault(); e.stopPropagation();
       if (pop && !pop.hidden) closePop(); else dwitClose();
       return;
     }
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest?.('input,textarea')) e.stopPropagation();
+    if (!deskOn() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest?.('input,textarea')) e.stopPropagation();
   }, true);
   window.visualViewport?.addEventListener('resize', () => { vvSync(); if (document.activeElement === input) scrollEnd(); });
   window.visualViewport?.addEventListener('scroll', vvSync);
@@ -693,5 +800,6 @@ export function dwitReset() {
   D.hist = []; try { localStorage.removeItem(HKEY); } catch { /* blocked */ }
   D.lex = null; D.wantNick = false;
   if (D.open) { D.open = false; D.tok++; root.hidden = true; root.style.cssText = ''; fab.classList.remove('dw-gone'); }
+  document.body.classList.remove('dw-docked');
   place();
 }

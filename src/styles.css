@@ -506,8 +506,15 @@ body.desk.phone-open .phone-scrim{display:block;position:fixed;inset:0;z-index:4
 .phone-close::before{content:"←"}
 body.desk.phone-open #app{display:block;position:fixed;z-index:41;right:40px;top:50%;transform:translateY(-50%);width:400px;height:min(880px,calc(100dvh - 48px));max-width:none;margin:0;border-radius:38px;border:1px solid var(--line);box-shadow:var(--shadow);animation:phoneIn .55s var(--spring)}
 @keyframes phoneIn{from{transform:translate(120px,-50%) rotate(4deg);opacity:0}}
+/* Dwit's panel on the right pushes the rekap aside; the phone panel then opens to the left of Dwit */
+body.desk #desk{transition:right .46s cubic-bezier(.16,1,.3,1)}
+body.desk.dw-docked #desk{right:var(--dww,420px)}
+body.desk.dw-resizing #desk{transition:none}
+body.desk.dw-docked.phone-open #app{right:calc(var(--dww,420px) + 28px)}
+body.desk.dk-presenting.dw-docked #desk{right:0}
+.dk-btn.dk-dw svg{color:var(--brand-2)}
 
-.dk{max-width:1640px;margin:0 auto;padding:28px 40px 36px;display:flex;flex-direction:column;gap:20px}
+.dk{max-width:1640px;margin:0 auto;padding:28px 40px 36px;display:flex;flex-direction:column;gap:20px;container:dk/inline-size}
 .dk-top{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 .dk-brand{display:flex;align-items:center;gap:14px;min-width:0}
 .dk-logo{width:54px;height:54px;border-radius:17px;display:block;flex:none;box-shadow:0 14px 26px -12px rgba(20,120,106,.8)}
@@ -551,7 +558,10 @@ body.desk.phone-open #app{display:block;position:fixed;z-index:41;right:40px;top
 
 .dk-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px}
 .span-4{grid-column:span 4}.span-6{grid-column:span 6}.span-8{grid-column:span 8}.span-12{grid-column:span 12}
-@media (max-width:1280px){.dk-grid .span-4{grid-column:span 6}.dk-grid .span-8{grid-column:span 12}.dk-kpis{grid-template-columns:1fr 1fr}}
+/* (by the rekap's own width, which shrinks when Dwit's panel is open) */
+@container dk (max-width:1200px){.dk-grid .span-4{grid-column:span 6}.dk-grid .span-8{grid-column:span 12}.dk-kpis{grid-template-columns:1fr 1fr}}
+@container dk (max-width:780px){.dk-grid .span-4,.dk-grid .span-6,.dk-grid .span-8{grid-column:span 12}}
+@container dk (max-width:560px){.dk-kpis{grid-template-columns:1fr}.dk-brand h1{font-size:26px}}
 .dk-card{background:var(--surface);border:1px solid var(--line);border-radius:26px;padding:20px 22px;min-width:0}
 .dk-card-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
 .dk-card-h h3{margin:0;font-size:16px;font-weight:800}

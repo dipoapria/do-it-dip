@@ -131,10 +131,12 @@ export interface Settings {
   dwTaught: { word: string; kind: 'alias' | 'cat' | 'group'; to: string[]; cat?: string; sub?: string; src?: 'ajar' | 'koreksi'; learned?: boolean; at: number }[];
   dwCompact: boolean;
   dwPos: { s: 'l' | 'r'; y: number } | null;
+  /** Dwit on the laptop (this device): the face's place, the panel's width and whether it was left open. */
+  dwDeskPos: { s: 'l' | 'r'; y: number } | null; dwDeskW: number; dwDeskOpen: boolean;
   dwAsked: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwTaught: [], dwPayday: 0, nwSnap: {}, dwNoTip: [], dwTipSeen: {}, dwCompact: false, dwPos: null, dwAsked: false };
+export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwTaught: [], dwPayday: 0, nwSnap: {}, dwNoTip: [], dwTipSeen: {}, dwCompact: false, dwPos: null, dwDeskPos: null, dwDeskW: 0, dwDeskOpen: false, dwAsked: false };
 
 import { DICT, DICT_INCOME } from './dict.ts';
 

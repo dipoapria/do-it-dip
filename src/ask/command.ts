@@ -40,8 +40,10 @@ export function readCommand(raw: string, n: string, debts: { name: string; kind:
   if (op) return { kind: 'open', what: op[2], soft: !/^(buka|bukain|bukakan|pergi ke|masuk ke|pindah ke)$/.test(op[1]) };
   // a sentence with an amount and no question: ask first ("bakso 15rb", "transfer 200rb bsb ke gopay")
   const words = n.split(' ').filter(Boolean);
-  if (!/\?\s*$/.test(raw) && words.length <= 10 && !QW.test(n) && !FILTER.test(n) && /\d/.test(n) && !/\b(target|anggaran|budget|bujet|utang|hutang|cicilan|tabungan)\b/.test(n)) {
-    const m = n.match(/(?:rp\.?\s*)?\d+(?:[.,]\d+)*\s*(ribu|rb|rbu|k|juta|jt)?(?![a-z0-9])/);
+  // a year or a date is not an amount ("pengeluaran oktober 2026", "pemasukan tahun 2026")
+  const noTime = n.replace(/\b(?:januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|jan|feb|mar|apr|jun|jul|agu|agt|ags|sep|sept|okt|nov|des|tahun|thn)\s+(?:19|20)\d{2}\b/g, ' ').replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g, ' ');
+  if (!/\?\s*$/.test(raw) && words.length <= 10 && !QW.test(n) && !FILTER.test(n) && /\d/.test(noTime) && !/\b(target|anggaran|budget|bujet|utang|hutang|cicilan|tabungan)\b/.test(n)) {
+    const m = noTime.match(/(?:rp\.?\s*)?\d+(?:[.,]\d+)*\s*(ribu|rb|rbu|k|juta|jt)?(?![a-z0-9])/);
     const amountish = m && (m[1] || /\d{4,}|\d{1,3}[.,]\d{3}/.test(m[0]) || /^rp/.test(m[0]));
     if (amountish && words.some((w) => /^[a-z]{3,}$/.test(w) && !STOP.has(w))) return { kind: 'ask', text: low };
   }

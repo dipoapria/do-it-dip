@@ -14,7 +14,7 @@ import { feeSummary, foldFees } from './fees.ts';
 import { foldReceipts } from './itemcats.ts';
 import { reconDue } from './recon.ts';
 
-type Api = { icons: () => void; onPhoneShown: () => void; exportExcel: (p: { from: string; to: string; label: string; file: string }) => void; recon: () => void };
+type Api = { icons: () => void; onPhoneShown: () => void; exportExcel: (p: { from: string; to: string; label: string; file: string }) => void; recon: () => void; dwit?: () => void };
 let api: Api;
 let root: HTMLElement | null = null;
 const D = { mode: 'month', mk: null, year: null, cat: null, slide: 0, presenting: false, day: null, calPick: false, calY: 0 };
@@ -212,6 +212,7 @@ export function render(swap = '') {
         <button class="dk-btn" data-a="dkExcel" title="Unduh rekap periode ini sebagai Excel"><i data-lucide="file-down"></i>Excel</button>
         <button class="dk-btn" data-a="dkRecon" title="Samakan saldo dompet dengan saldo di bank & e-wallet"><i data-lucide="scale"></i>Cocokkan</button>
         <button class="dk-btn" data-a="dkPhone"><i data-lucide="smartphone"></i>Catat</button>
+        <button class="dk-btn dk-dw" data-a="dkDwit"><i data-lucide="sparkles"></i>Tanya Dwit</button>
         <button class="dk-btn dk-go" data-a="dkPresent"><i data-lucide="presentation"></i>Presentasi</button>
       </div>
     </header>
@@ -231,6 +232,8 @@ export function render(swap = '') {
     <footer class="dk-foot">Panah ← → untuk ganti periode · tombol Presentasi untuk layar penuh · data dari perangkat ini</footer>
   </div>${presentHTML(P, cur, prev)}`;
   api.icons(); play(root.querySelector('.dk-body'));
+  // Dwit's opening suggestions follow the period on screen
+  document.dispatchEvent(new CustomEvent('dip:rekap'));
 }
 function play(scope) {
   if (!scope) return;
@@ -268,10 +271,12 @@ function goSlide(i) {
   root.querySelectorAll('.dk-pres-nav .dot').forEach((d, j) => d.classList.toggle('on', j === i));
 }
 function startPresent() {
+  document.body.classList.add('dk-presenting'); // (Dwit hides while presenting)
   D.presenting = true; D.slide = 0; const p = $('dkPres'); p.hidden = false; goSlide(0);
   document.documentElement.requestFullscreen?.().catch(() => {});
 }
 function stopPresent() {
+  document.body.classList.remove('dk-presenting');
   D.presenting = false; const p = $('dkPres'); if (p) p.hidden = true;
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 }
@@ -284,6 +289,23 @@ export function sync() {
   render();
 }
 function openPhone() { document.body.classList.add('phone-open'); api.onPhoneShown(); }
+/** Dwit on the laptop: open the phone panel next to it (for a screen Dwit opens). */
+export function showPhone() { if (document.body.classList.contains('desk') && !document.body.classList.contains('phone-open')) openPhone(); }
+/** The period on the rekap (for Dwit's suggestions). */
+export function deskPeriod() { ensurePeriod(); return { mode: D.mode, mk: D.mk, year: D.year }; }
+/** "Tampilkan di rekap" from a Dwit answer: that month or year, one category in it, or one day of the calendar. */
+export function deskShow(t) {
+  if (!root || !document.body.classList.contains('desk') || !t) return false;
+  const { months, years } = ensurePeriod();
+  if (t.mode === 'year') { if (!years.includes(t.year)) return false; D.mode = 'year'; D.year = t.year; }
+  else { if (!months.includes(t.mk)) return false; D.mode = 'month'; D.mk = t.mk; D.day = t.day || null; D.calPick = false; }
+  D.cat = t.cat && CATS[t.cat] ? t.cat : null;
+  document.body.classList.remove('phone-open');
+  render('swap-l');
+  const el = t.day ? $('dkCal') : root.querySelector('.dk-body');
+  if (el) el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+  return true;
+}
 export function closePhone() { if (!document.body.classList.contains('phone-open')) return; document.body.classList.remove('phone-open'); render(); }
 
 function redrawCal() {
@@ -302,8 +324,9 @@ export function initDesk(a: Api) {
       case 'dkMode': D.mode = d.v; D.cat = null; render(); break;
       case 'dkStep': step(Number(d.d)); break;
       case 'dkCat': D.cat = d.cat || null; render(); break;
-      case 'dkHide': { const hid = !root.classList.contains('hid'); root.classList.toggle('hid', hid); document.getElementById('app')?.classList.toggle('hid', hid); render(); break; }
+      case 'dkHide': { const hid = !root.classList.contains('hid'); root.classList.toggle('hid', hid); document.getElementById('app')?.classList.toggle('hid', hid); document.getElementById('dw')?.classList.toggle('hid', hid); render(); break; }
       case 'dkPhone': openPhone(); break;
+      case 'dkDwit': api.dwit?.(); break;
       case 'dkRecon': openPhone(); setTimeout(() => api.recon(), 350); break;
       case 'dkRcSkip': { const key = reconDue(new Date(), store.data.settings); if (key) store.setSetting('reconSkip', key); render(); break; }
       case 'dkExcel': { const P = period(); api.exportExcel(D.mode === 'year' ? { from: P.key + '-01-01', to: P.key + '-12-31', label: P.label, file: P.key } : { from: P.key + '-01', to: P.key + '-' + pad(daysIn(P.key)), label: P.label, file: P.key }); break; }

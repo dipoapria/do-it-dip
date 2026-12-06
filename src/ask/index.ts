@@ -19,6 +19,8 @@ export type { Taught } from './teach.ts';
 export { swapSubject } from './follow.ts';
 export { norm } from './text.ts';
 export { worthAt } from './money.ts';
+export { periodStarters, rekapTarget } from './deskq.ts';
+export type { RekapGo, RekapPeriod } from './deskq.ts';
 
 export interface AskEnv {
   today: string; lex: Lex; book: string; books: string[]; nick: string;

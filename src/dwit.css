@@ -319,3 +319,21 @@
   .dw-bot.dw-new .dw-bar-t i,.dw-bot.dw-new .dw-wal,.dw-bot.dw-new .dw-prog-t i,.dw-bot.dw-new .dw-ldg-r,.dw-bot.dw-new .dw-wf-t i,.dw-bot.dw-new .dw-tip{animation:none}
   .dw-fab{transition:opacity .2s}
 }
+
+/* ---------- the laptop: a panel on the right of the rekap (stage 6b) ---------- */
+.dw.dw-dk{position:fixed;top:0;right:0;bottom:0;left:auto;width:var(--dww,420px);z-index:43;border-left:1px solid var(--line);box-shadow:-24px 0 60px -36px rgba(0,0,0,.4)}
+.dw-fab.dw-dk{position:fixed;z-index:44}
+body.dk-presenting .dw-dk{display:none!important}
+.dw-grip{display:none}
+.dw-dk .dw-grip{display:block;position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:ew-resize;z-index:3;touch-action:none}
+.dw-dk .dw-grip::after{content:"";position:absolute;left:3px;top:50%;width:4px;height:48px;margin-top:-24px;border-radius:4px;background:var(--brand);opacity:0;transition:opacity .2s}
+.dw-dk .dw-grip:hover::after,body.dw-resizing .dw-grip::after{opacity:1}
+body.dw-resizing{cursor:ew-resize;-webkit-user-select:none;user-select:none}
+.dw.hid .m{filter:blur(8px)}
+.dw-toast{position:absolute;left:50%;top:66px;z-index:5;transform:translate(-50%,-12px) scale(.95);opacity:0;pointer-events:none;display:flex;align-items:center;gap:10px;max-width:92%;white-space:nowrap;padding:9px 10px 9px 13px;border-radius:15px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:700;box-shadow:0 14px 30px -14px rgba(0,0,0,.5);transition:all .4s var(--spring)}
+.dw-toast span{overflow:hidden;text-overflow:ellipsis}
+.dw-toast svg{width:15px;height:15px;color:var(--sun);flex:none}
+.dw-toast.dw-show{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
+.dw-undo{color:var(--sun);font-weight:800;padding:4px 8px;border-radius:9px;background:color-mix(in srgb,var(--bg) 14%,transparent)}
+.dw-chip.dw-rk{display:inline-flex;align-items:center;gap:6px}
+.dw-chip.dw-rk svg{width:14px;height:14px}
