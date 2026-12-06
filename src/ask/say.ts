@@ -53,6 +53,8 @@ export interface Answer {
   ledger?: { label: string; sub?: string; v: number; kind: 'start' | 'out' | 'in' | 'end' }[];
   /** Saving tips: one card each, with the saving per month and a what-if to try. */
   tips?: { key: string; cat: string; title: string; text: string; save: number; ask?: string; askLabel?: string; over?: boolean }[];
+  /** AI help (stage 8): the question was rewritten by AI; a permission card with exactly what would be sent. */
+  ai?: boolean; aiPerm?: { question: string; prev: string; cats: string[]; wallets: string[]; done?: 'sent' | 'no' };
   /** Insights shown when Dwit opens (stage 7). */
   ins?: import('./insight.ts').Insight[];
   /** Suggested budgets per category (with the current one and the 3-month average), to set with one tap. */

@@ -2,7 +2,7 @@
 // Dwit, the assistant (UI): a floating button that can be dragged to either edge, and a chat screen that opens from
 // it. Every answer is computed on this device by src/ask; this file only draws it. The chat history stays on this
 // device (localStorage, 50 entries); the nickname is a synced setting, the rest are device settings.
-import { ask, catOfPhrase, describe, firstQuestions, insights, makeLex, norm, periodStarters, rekapTarget, rs, swapSubject, worthAt } from './ask/index.ts';
+import { aiGuide, aiPayload, aiPick, aiTry, ask, catOfPhrase, describe, firstQuestions, insights, makeLex, norm, periodStarters, rekapTarget, rs, swapSubject, worthAt } from './ask/index.ts';
 import { BOOKS, CATS } from './model.ts';
 import { BLN, HARI_P, esc, todayStr } from './format.ts';
 import * as store from './store.ts';
@@ -22,6 +22,8 @@ type Api = {
   /** The laptop (stage 6b): open the phone panel next to Dwit, show a period / category / day on the rekap, and the
    *  period the rekap shows. */
   phone?: () => void; deskShow?: (t: any) => boolean; deskPeriod?: () => { mode: 'month' | 'year'; mk: string; year: number };
+  /** AI help (stage 8): rewrite a question (through the person's online backup account), and whether it can be used. */
+  ai?: (body: any) => Promise<{ options: string[]; model: string }>; aiState?: () => 'ok' | 'login' | 'offline';
 };
 let api: Api;
 let fab, root, body, input, pop;
@@ -121,12 +123,13 @@ function rowHTML(r) {
     <span class="dw-ic" style="--c:${c.c}"><i data-lucide="${c.i}"></i></span><span class="dw-rm"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span><em class="m dw-t-${r.type}">${sign}${esc(rs(r.amt))}</em></button>`;
 }
 function botHTML(a, fresh = false) {
-  const compact = store.data.settings.dwCompact, out = [`${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
+  const compact = store.data.settings.dwCompact, out = [`${a.ai ? '<span class="dw-aib"><i data-lucide="sparkles"></i>Diterjemahkan AI</span>' : ''}${a.follow ? `<button class="dw-follow" data-dw="edit" data-q="${esc(a.follow)}">Aku anggap: <b>${esc(a.follow)}</b></button>` : ''}<p class="dw-txt">${rich(a.text)}</p>`], det = [];
   const big = a.big ? `<div class="dw-big dw-tone-${a.tone || 'flat'}"><b class="m">${esc(a.big)}</b>${a.bigSub ? `<small>${esc(a.bigSub)}</small>` : ''}</div>` : '';
   const chart = (a.chart ? chartHTML(a.chart, a.tone) : a.chart2 ? chart2HTML(a.chart2, a.tone) : a.proj ? projHTML(a.proj, a.tone) : a.fall ? fallHTML(a.fall) : a.bars ? barsHTML(a.bars) : '') + walletsHTML(a.wallets) + holdingsHTML(a.holdings) + progressHTML(a.progress) + ledgerHTML(a.ledger) + tipsHTML(a.tips) + budSugHTML(a.budgetSug) + recHTML(a.rec) + planHTML(a.plan);
   if (big && !compact) out.push(big);
   if (chart && !compact) out.push(chart);
   if (a.ins?.length) out.push(insHTML(a.ins));
+  if (a.aiPerm) out.push(aiPermHTML(a.aiPerm));
   if (a.assume) out.push(`<div class="dw-assume"><i data-lucide="info"></i><span>${rich(a.assume)}</span></div>`);
   if (a.alts?.length) out.push(`<div class="dw-chips"><span class="dw-cl">Maksudmu yang lain?</span>${a.alts.map((c) => chip(c, true)).join('')}</div>`);
   if (big && compact) det.push(big);
@@ -135,13 +138,16 @@ function botHTML(a, fresh = false) {
   if (a.how?.length) det.push(`<details class="dw-how"><summary><i data-lucide="list-checks"></i>Cara hitung</summary><ul>${a.how.map((h) => `<li>${rich(h)}</li>`).join('')}</ul></details>`);
   if (det.length) out.push(compact ? `<button class="dw-det" data-dw="det" aria-expanded="false"><i data-lucide="chevron-down"></i>Rincian</button><div class="dw-detail">${det.join('')}</div>` : det.join(''));
   if (a.choose?.length) out.push(`<div class="dw-chips">${a.choose.map((c) => `<button class="dw-chip" data-dw="ask" data-q="${esc(c.ask)}" data-l="${esc(c.label)}" data-tm="${c.tm}">${esc(c.label)}</button>`).join('')}</div>`);
+  // AI help: offered when Dwit did not understand or is unsure, and after "Bukan ini maksudku"
+  const aiQ = a.aiQ || (!a.ai && a.typed && (['unknown', 'none', 'soon'].includes(a.kind) || a.alts?.length) ? a.typed : '');
+  if (aiQ) out.push(`<div class="dw-chips"><button class="dw-chip dw-alt dw-aic" data-dw="aiAsk" data-q="${esc(aiQ)}"><i data-lucide="sparkles"></i>Tanya AI</button></div>`);
   if (a.fixAlts?.length) out.push(`<div class="dw-chips">${a.fixAlts.map((c) => `<button class="dw-chip dw-alt" data-dw="ask" data-q="${esc(c.ask)}" data-l="${esc(c.label)}" data-fix="1">${esc(c.label)}</button>`).join('')}<button class="dw-chip" data-dw="fixType">Ketik maksudmu</button></div>`);
   if (a.teach && a.teachAsk) out.push(`<div class="dw-chips dw-teach"><button class="dw-chip" data-dw="teachSave" data-t="${esc(JSON.stringify(a.teach))}">${a.teachAsk === 'remember' ? 'Ingat' : 'Simpan'}</button><button class="dw-chip dw-alt" data-dw="teachNo">${a.teachAsk === 'remember' ? 'Sekali ini saja' : 'Batal'}</button></div>`);
   if (a.taughtList) out.push(taughtHTML());
   if (a.confirm && fresh) out.push('<div class="dw-chips dw-teach"><button class="dw-chip" data-dw="budYes">Ya, pasang</button><button class="dw-chip dw-alt" data-dw="budNo">Batal</button></div>');
   if (a.rekap && deskOn()) out.push(`<div class="dw-chips"><button class="dw-chip dw-alt dw-rk" data-dw="rekap" data-r="${esc(JSON.stringify(a.rekap))}"><i data-lucide="layout-dashboard"></i>Tampilkan di rekap</button></div>`);
   if (a.next?.length) out.push(`<div class="dw-chips dw-nx">${a.next.map((c) => chip(c)).join('')}</div>`);
-  if (a.asked && !['chat', 'unknown', 'soon'].includes(a.kind)) out.push(`<button class="dw-wrong" data-dw="wrong" data-q="${esc(a.asked)}" data-s="${esc(a.said || '')}">Bukan ini maksudku</button>`);
+  if (a.asked && !['chat', 'unknown', 'soon'].includes(a.kind)) out.push(`<div class="dw-foot"><button class="dw-wrong" data-dw="wrong" data-q="${esc(a.asked)}" data-s="${esc(a.said || '')}">Bukan ini maksudku</button>${a.typed && !a.ai && !aiQ ? `<button class="dw-wrong" data-dw="aiAsk" data-q="${esc(a.typed)}">Tanya AI</button>` : ''}</div>`);
   return `<div class="dw-bot dw-k-${a.kind}${fresh ? ' dw-new' : ''}"><span class="dw-av">${FACE}</span><div class="dw-card">${markMoney(out.join(''))}</div></div>`;
 }
 
@@ -415,7 +421,7 @@ const CTX_MS = 30 * 60 * 1000;
 function answerFor(text, tm) {
   const r = ask(text, env(), D.ctx?.read || null, { taughtMode: tm || undefined });
   D.last = r;
-  r.answer.asked = r.follow || text; r.answer.said = (r.read.subj || []).join(' ');
+  r.answer.asked = r.follow || text; r.answer.said = (r.read.subj || []).join(' '); r.answer.typed = text;
   if (r.answer.forget) { const e = removeTaught(r.answer.forget); if (e) toast(`Ajaran “${e.word}” dihapus`, () => saveTaught(e)); }
   if (!['chat', 'unknown', 'soon'].includes(r.answer.kind)) D.ctx = { read: r.read, at: Date.now() };
   // where it points on the laptop's rekap (the button shows on the laptop only)
@@ -473,8 +479,75 @@ function send(text, label, opt = {}) {
   }, reduced() ? 0 : 380 + Math.min(480, text.length * 9));
 }
 
+/* ---------------- AI help (stage 8): ask permission with exactly what is sent, then let Dwit answer the rewrite ---------------- */
+/** The sentence as typed for an answer's question (AI gets the person's own words). */
+function typedOf(asked) { const m = hist().slice().reverse().find((x) => x.a?.asked === asked && x.a?.typed); return m?.a.typed || asked || ''; }
+/** The question asked before this one (sent along for follow-ups like "kalau bulan lalu?"). */
+function prevTyped(q) {
+  const qs = hist().map((m) => m.a?.typed).filter(Boolean), i = qs.lastIndexOf(q);
+  return (i > 0 ? qs[i - 1] : i < 0 ? qs[qs.length - 1] : '') || '';
+}
+const catNames = () => Object.values(CATS).filter((c) => !c.system && !c.hidden && (!c.book || c.book === api.curBook())).map((c) => c.n);
+const walletNames = () => store.data.wallets.filter((w) => !w.book || w.book === 'pribadi' || w.book === api.curBook()).map((w) => w.name);
+function aiPermHTML(p) {
+  if (p.done) return `<div class="dw-rec"><span class="dw-done">${p.done === 'sent' ? 'Dikirim ke AI ✓' : 'Oke, nggak jadi dikirim.'}</span></div>`;
+  const row = (k, v) => `<div class="dw-plan-r"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+  return `<div class="dw-rec dw-plan dw-aip" data-p="${esc(JSON.stringify(p))}">${row('Kalimat', `“${p.question}”`)}${p.prev ? row('Pertanyaan sebelumnya', `“${p.prev}”`) : ''}${p.cats.length ? row('Nama kategori', p.cats.join(', ')) : ''}${p.wallets.length ? row('Nama dompet', p.wallets.join(', ')) : ''}
+    <div class="dw-chips"><button class="dw-chip dw-aic" data-dw="aiSend"><i data-lucide="sparkles"></i>Kirim ke AI</button><button class="dw-tip-x" data-dw="aiNo">Jangan</button></div></div>`;
+}
+/** "Tanya AI": first ask for permission (or say why the AI cannot be used now). */
+function aiAsk(q) {
+  q = String(q || '').trim(); if (!q || D.busy) return;
+  const st = api.aiState?.() || 'login';
+  if (st !== 'ok') {
+    botSays({ kind: 'chat', text: st === 'offline' ? 'Lagi offline, jadi AI belum bisa ditanya. Sementara itu, coba kalimat seperti ini:' : 'Bantuan AI perlu cadangan online yang tersambung (Lainnya → Cadangan online), karena kunci AI-nya tersimpan di akunmu di sana. Sementara itu, coba kalimat seperti ini:', next: aiTry(3) }, 'Tanya AI');
+    return;
+  }
+  const p = aiPayload(q, prevTyped(q), catNames(), walletNames());
+  botSays({ kind: 'chat', text: 'Boleh kutanyakan ke AI (Gemini)? Yang dikirim hanya ini — tanpa angka, saldo, atau transaksimu:', aiPerm: p }, 'Tanya AI');
+}
+/** The permission card answered: remember it (so it shows as done later). */
+function markPerm(card, p, done) {
+  const e = hist().slice().reverse().find((m) => m.a?.aiPerm && !m.a.aiPerm.done && m.a.aiPerm.question === p.question);
+  if (e) { e.a.aiPerm = { ...e.a.aiPerm, done }; saveHist(); }
+  card.outerHTML = aiPermHTML({ ...p, done });
+}
+function aiSend(card) {
+  let p; try { p = JSON.parse(card.dataset.p); } catch { return; }
+  if (D.busy) return;
+  markPerm(card, p, 'sent');
+  body.insertAdjacentHTML('beforeend', dayDiv(Date.now()) + meHTML('Kirim ke AI', true) + TYPING); scrollEnd();
+  D.busy = true;
+  const done = (a) => {
+    D.busy = false; body.querySelector('.dw-typing')?.remove();
+    body.insertAdjacentHTML('beforeend', botHTML(a, true)); api.icons(); remember('Kirim ke AI', a); syncInput(); scrollToLast();
+  };
+  const fail = (text) => done({ kind: 'chat', text, next: aiTry(3) });
+  if (!api.ai) { fail('Bantuan AI belum tersedia di versi ini.'); return; }
+  api.ai({ question: p.question, prev: p.prev, cats: p.cats, wallets: p.wallets, guide: aiGuide() }).then((res) => {
+    const pick = aiPick(res.options || [], (t) => ask(t, env(), null).answer);
+    if (!pick.best) { fail(res.options?.length ? 'AI sudah menerjemahkannya, tapi hasilnya belum bisa kuhitung dari catatanmu. Coba kalimat seperti ini:' : 'AI juga belum menemukan maksudnya (atau itu bukan soal catatan keuanganmu). Coba kalimat seperti ini:'); return; }
+    let a;
+    try { a = answerFor(pick.best); } catch (e) { console.error(e); fail('Waduh, aku kebingungan sama terjemahannya. Coba pakai kalimat lain ya.'); return; }
+    a.follow = pick.best; a.ai = true; a.typed = undefined;
+    a.next = [...pick.others.map((o) => ({ label: `Maksudmu: ${o}?`, ask: o })), ...(a.next || [])].slice(0, 5);
+    done(a);
+    if (D.openPend) { const c = D.openPend; D.openPend = null; setTimeout(() => leave(() => api.go?.(c.to, c.id, c.mk)), reduced() ? 0 : 650); }
+    // next time the same sentence without AI
+    setTimeout(() => botSays({ kind: 'chat', text: `Ingat untuk lain kali? “${p.question}” = “${pick.best}”, jadi lain kali langsung kupahami tanpa AI.`, teach: { word: norm(p.question), kind: 'q', to: [pick.best], src: 'ai' }, teachAsk: 'remember' }), reduced() ? 0 : 500);
+  }).catch((e) => {
+    const c = e?.code;
+    fail(c === 'missing' ? 'Fungsi AI Dwit (dwit-ask) belum dipasang di Supabase — panduannya ada di supabase/SETUP-AI.md, bagian “Bantuan AI untuk Dwit”. Sementara itu, coba kalimat seperti ini:'
+      : c === 'no_key' ? 'Akun ini belum punya kunci Gemini sendiri, jadi AI belum bisa dipakai. Sementara itu, coba kalimat seperti ini:'
+      : c === 'quota' ? 'Kuota harian Gemini habis untuk hari ini. Coba lagi besok, atau pakai kalimat seperti ini:'
+      : c === 'offline' ? 'Koneksinya putus, jadi AI belum bisa ditanya. Coba lagi nanti, atau pakai kalimat seperti ini:'
+      : 'AI lagi bermasalah, coba lagi sebentar lagi. Sementara itu, coba kalimat seperti ini:');
+  });
+}
+
 /* ---------------- taught words: save (with the category guess for recording), forget, list ---------------- */
 function guessFor(t) {
+  if (t.kind === 'q') return null; // (a remembered sentence from AI: no category guess for recording)
   if (t.kind === 'cat') {
     if (t.sub) return { cat: t.cat, sub: t.sub };
     const m = new Map(); for (const x of store.data.txs) if (x.cat === t.cat && x.sub) m.set(x.sub, (m.get(x.sub) || 0) + 1);
@@ -504,7 +577,7 @@ function removeTaught(word) {
 function taughtHTML() {
   const list = (store.data.settings.dwTaught || []).slice().sort((a, b) => b.at - a.at);
   if (!list.length) return '';
-  return `<div class="dw-taught">${list.map((t) => `<div class="dw-tg"><span>${esc(describe(t))}${t.src === 'koreksi' ? '<small>dari koreksi</small>' : ''}</span><button data-dw="teachDel" data-w="${esc(t.word)}">Hapus</button></div>`).join('')}</div>`;
+  return `<div class="dw-taught">${list.map((t) => `<div class="dw-tg"><span>${esc(describe(t))}${t.src === 'koreksi' ? '<small>dari koreksi</small>' : t.src === 'ai' ? '<small>dari terjemahan AI</small>' : ''}</span><button data-dw="teachDel" data-w="${esc(t.word)}">Hapus</button></div>`).join('')}</div>`;
 }
 /** After a correction: offer to remember what the misread word meant. */
 function offerRemember(oldWord, r, typed) {
@@ -754,6 +827,9 @@ export function initDwit(a: Api) {
       }
       case 'planOpen': { const to = d.to, id = d.id; leave(() => (to === 'rcpt' ? api.openRcpt?.(id) : api.openTx?.(id))); break; }
       case 'rekap': { let t; try { t = JSON.parse(d.r); } catch { break; } if (!api.deskShow?.(t)) toast('Periode itu belum ada catatannya di rekap'); break; }
+      case 'aiAsk': aiAsk(d.q); break;
+      case 'aiSend': { const card = b.closest('.dw-aip'); if (card) aiSend(card); break; }
+      case 'aiNo': { const card = b.closest('.dw-aip'); if (card) { let p; try { p = JSON.parse(card.dataset.p); } catch { break; } markPerm(card, p, 'no'); } break; }
       case 'insNo': {
         const no = { ...(store.data.settings.dwInsNo || {}), [d.k]: d.s };
         store.setSetting('dwInsNo', Object.fromEntries(Object.entries(no).slice(-200)));
@@ -789,9 +865,9 @@ export function initDwit(a: Api) {
       case 'fixType': D.fixWait = true; syncInput(); input.focus(); break;
       case 'wrong': {
         D.fix = { q: d.q, said: d.s }; D.fixWait = true;
-        const alts = [...(b.closest('.dw-card')?.querySelectorAll('.dw-chip.dw-alt[data-q]') || [])].map((x) => ({ ask: x.dataset.q, label: x.dataset.l }));
+        const alts = [...(b.closest('.dw-card')?.querySelectorAll('.dw-chip.dw-alt[data-q]:not(.dw-aic)') || [])].map((x) => ({ ask: x.dataset.q, label: x.dataset.l }));
         // with no other readings there is nothing to pick: just ask for the meaning (the box below is already waiting)
-        botSays({ kind: 'chat', text: !d.s ? 'Maksudmu apa? Ketik pertanyaannya dengan kata lain ya.' : alts.length ? `Maksudmu yang mana? Pilih salah satu, atau ketik maksudmu untuk “${d.s}”.` : `Maksudmu “${d.s}” itu apa? Ketik di bawah ya, nanti kujawab ulang.`, fixAlts: alts });
+        botSays({ kind: 'chat', text: !d.s ? 'Maksudmu apa? Ketik pertanyaannya dengan kata lain ya.' : alts.length ? `Maksudmu yang mana? Pilih salah satu, atau ketik maksudmu untuk “${d.s}”.` : `Maksudmu “${d.s}” itu apa? Ketik di bawah ya, nanti kujawab ulang.`, fixAlts: alts, aiQ: typedOf(d.q) });
         syncInput(); break;
       }
 

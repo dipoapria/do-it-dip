@@ -128,7 +128,7 @@ export interface Settings {
   dwTipSeen: Record<string, string>;
   /** The payday the person told Dwit (synced): 1–31, 31 = the end of the month; 0 = not said. */
   dwPayday: number;
-  dwTaught: { word: string; kind: 'alias' | 'cat' | 'group'; to: string[]; cat?: string; sub?: string; src?: 'ajar' | 'koreksi'; learned?: boolean; at: number }[];
+  dwTaught: { word: string; kind: 'alias' | 'cat' | 'group' | 'q'; to: string[]; cat?: string; sub?: string; src?: 'ajar' | 'koreksi' | 'ai'; learned?: boolean; at: number }[];
   dwCompact: boolean;
   dwPos: { s: 'l' | 'r'; y: number } | null;
   /** Dwit on the laptop (this device): the face's place, the panel's width and whether it was left open. */

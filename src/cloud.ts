@@ -122,6 +122,27 @@ export async function readReceipt(image: string, mime: string, model?: string, e
   return data as { model: string; receipt: unknown; usage: unknown };
 }
 
+/** Dwit's AI help (stage 8): a question Dwit did not understand → up to 3 rewrites (supabase/functions/dwit-ask).
+ *  Only what the person agreed to send: the question, the one before, and names of categories and wallets. The error
+ *  carries a `code`: 'missing' (function not deployed), 'no_key', 'quota', 'ai', 'offline'. */
+export async function dwitAsk(body: { question: string; prev?: string; cats?: string[]; wallets?: string[]; guide?: string }): Promise<{ options: string[]; model: string }> {
+  const c = await sb();
+  let res;
+  try { res = await c.functions.invoke('dwit-ask', { body }); } catch { throw Object.assign(new Error('offline'), { code: 'offline' }); }
+  const { data, error } = res;
+  if (error) {
+    let msg = error.message, code = '';
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (!ctx) code = 'offline';
+      else if (ctx.status === 404) code = 'missing';
+      else { const b = await ctx.json(); if (b?.error) msg = b.error; code = b?.code || ''; }
+    } catch { /* keep message */ }
+    throw Object.assign(new Error(msg), { code });
+  }
+  return { options: Array.isArray(data?.options) ? data.options.map(String) : [], model: String(data?.model || '') };
+}
+
 /** Latest prices of Indonesian shares by ticker ("BBCA" → 5600), through the stock-price Edge Function. */
 export async function stockPrices(codes: string[]): Promise<Record<string, number>> {
   const c = await sb();

@@ -353,3 +353,11 @@ body.dw-resizing{cursor:ew-resize;-webkit-user-select:none;user-select:none}
 @keyframes dwInsIn{from{opacity:0;transform:translateY(8px)}}
 .dw-fab.dw-dot::after{content:"";position:absolute;top:2px;right:2px;width:13px;height:13px;border-radius:50%;background:var(--out);box-shadow:0 0 0 2.5px var(--bg);animation:dwDot 1.6s ease-in-out 3}
 @keyframes dwDot{50%{transform:scale(1.25)}}
+
+/* ---------- AI help (stage 8) ---------- */
+.dw-aib{display:inline-flex;align-items:center;gap:5px;margin:0 0 6px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:800;color:var(--brand-2);background:color-mix(in srgb,var(--brand) 13%,transparent)}
+.dw-aib svg{width:12px;height:12px}
+.dw-chip.dw-aic{display:inline-flex;align-items:center;gap:6px}
+.dw-chip.dw-aic svg{width:14px;height:14px}
+.dw-foot{display:flex;flex-wrap:wrap;gap:4px 14px}
+.dw-aip .dw-plan-r b{font-weight:700;font-size:12px;max-width:68%;overflow-wrap:anywhere}

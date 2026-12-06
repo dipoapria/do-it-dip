@@ -9,12 +9,12 @@ import { catTarget, type Lex, type Unit } from './lexicon.ts';
 export interface Taught {
   /** The word or phrase as the person says it (normalised). */
   word: string;
-  kind: 'alias' | 'cat' | 'group';
-  /** alias: the phrase it stands for; group: its members. */
+  kind: 'alias' | 'cat' | 'group' | 'q';
+  /** alias: the phrase it stands for; group: its members; q: the question a whole sentence stands for (from AI). */
   to: string[];
   cat?: string; sub?: string;
-  /** Taught in chat, or remembered from a correction. */
-  src?: 'ajar' | 'koreksi';
+  /** Taught in chat, remembered from a correction, or from an AI translation (stage 8). */
+  src?: 'ajar' | 'koreksi' | 'ai';
   /** A category guess for recording was added for it (removed again when it is forgotten). */
   learned?: boolean;
   at: number;
@@ -85,7 +85,8 @@ export function applyTaught(subj: string[], taught: Taught[], lex: Lex, mode?: '
   let rest = subj.slice();
   const units: Unit[] = [];
   let clash: Taught | null = null;
-  for (const t of taught.slice().sort((a, b) => b.word.split(' ').length - a.word.split(' ').length)) {
+  // (a remembered whole sentence is read before parsing, not as a word in it)
+  for (const t of taught.filter((x) => x.kind !== 'q').sort((a, b) => b.word.split(' ').length - a.word.split(' ').length)) {
     const ws = t.word.split(' ');
     const at = rest.findIndex((_, i) => ws.every((w, j) => rest[i + j] === w));
     if (at < 0) continue;

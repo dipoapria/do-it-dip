@@ -4141,6 +4141,8 @@ export async function start() {
     icons, toast, openTx: (id) => sTx(id), openRcpt: (id) => sRcpt(id), walletName: (id) => W(id).name, curBook: BK,
     // the laptop: the phone panel next to Dwit, "Tampilkan di rekap", and the rekap's period for the suggestions
     phone: () => showPhone(), deskShow: (t) => deskShow(t), deskPeriod: () => deskPeriod(),
+    // AI help (stage 8): only through the person's own online backup account, and only after Dwit asked
+    ai: (body) => cloud.dwitAsk(body), aiState: () => (!cloudOn() ? 'login' : navigator.onLine === false ? 'offline' : 'ok'),
     // a wallet from Dwit's answer: the Dompet tab, with that wallet's card open
     openWallet: (id) => { closeSheet(true); goTab(2); later(450, () => { const el = document.querySelector(`.wcard[data-id="${id}"]`); if (el && S.wsel !== id) el.click(); }); },
     openAsset: (id) => { closeSheet(true); goTab(2); later(400, () => sAsset(id)); },

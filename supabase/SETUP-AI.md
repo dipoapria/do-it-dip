@@ -71,3 +71,22 @@ Catatan:
 - Kalau pencarian web tidak tersedia untuk kunci/kuota Anda, fungsi otomatis mencoba tanpa pencarian dan aplikasi
   memberi tanda "dibuat tanpa pencarian web" (angka bisa tidak terbaru).
 - Analisis bersifat informasi dan edukasi: tidak memberi saran beli/jual/tahan atau target harga.
+
+## Bantuan AI untuk Dwit (fungsi `dwit-ask`)
+
+Saat Dwit tidak paham sebuah kalimat, ia bisa menawarkan **Tanya AI**. Setiap kali, Dwit menunjukkan dulu persis apa
+yang akan dikirim — kalimatnya, satu pertanyaan sebelumnya, dan nama kategori & dompet (tanpa angka, saldo, atau
+transaksi) — dan baru mengirim setelah Anda mengetuk **Kirim ke AI**. Gemini hanya menulis ulang kalimat itu menjadi
+pertanyaan yang Dwit pahami; angkanya tetap dihitung Dwit dari catatan di HP. Fungsi ini tidak menyimpan apa pun.
+Kunci Gemini yang dipakai sama dengan baca struk (`GEMINI_KEYS` / `GEMINI_API_KEY` + `GEMINI_OWNER_EMAIL`), jadi tidak
+perlu secret baru.
+
+1. Edge Functions → **Deploy a new function** → **Via Editor** → nama `dwit-ask` (persis).
+2. Tempel seluruh isi `supabase/functions/dwit-ask/index.ts` → **Deploy**. Biarkan **Verify JWT** menyala.
+3. Di HP (cadangan online tersambung): buka Dwit, ketik kalimat yang tidak dipahami → **Tanya AI** → **Kirim ke AI**.
+
+Catatan:
+- Satu pertanyaan = satu permintaan Gemini (Flash Lite, kuota harian yang sama dengan baca struk).
+- Terjemahan bisa diingat ("Ingat untuk lain kali"), sehingga kalimat yang sama berikutnya dipahami tanpa AI. Daftarnya
+  ada di menu Dwit → Kata yang kuajarkan, dan bisa dihapus.
+- Kalau fungsi belum dipasang, Dwit akan bilang "Fungsi AI Dwit (dwit-ask) belum dipasang di Supabase".
