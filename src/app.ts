@@ -40,6 +40,7 @@ import { addDays, addMonths, BLN, BULAN, dayLabel, daysIn, digitsOnly, esc, fmtN
 import { BASE_CATS, BOOK_KW, BOOKS, CATS, catsFor, IN_CATS, WALLET_CATALOG, OUT_CATS, WALLET_COLORS, WALLET_ICON } from './model.ts';
 import { highlightHTML, learnKey, parseText } from './parser.ts';
 import { qtyText } from './qtyparse.ts';
+import { fromRows, mEach, mFromTx, mSave, mTotal, qtyStr, readQtyIn, stepQty, toRows, UNITS as Q_UNITS } from './mitems.ts';
 import { balance, monthList, stats } from './stats.ts';
 import * as store from './store.ts';
 
@@ -128,7 +129,11 @@ function tfNote(p) {
   if (p.note === 'Tabungan') return `Tabungan ke ${to.name}`;
   return to.group === 'E-wallet' ? `Isi saldo ${to.name}` : `Transfer ke ${to.name}`;
 }
-const newManual = () => ({ type: 'out', amt: '', cat: OUTC()[0], sub: CATS[OUTC()[0]].subs[0], wallet: defaults().cash, to: defaults().bank, date: T(), note: '', justTyped: false });
+const newManual = () => ({ type: 'out', amt: '', cat: OUTC()[0], sub: CATS[OUTC()[0]].subs[0], wallet: defaults().cash, to: defaults().bank, date: T(), note: '', justTyped: false, qty: 1, unit: '', target: 'each', each: '', rows: null });
+/* quantities in the manual form (J2): what the keypad fills, and the record's amount */
+const mEachMode = (m) => m.type !== 'tf' && !m.rows && (m.qty || 1) !== 1 && (m.target || 'each') === 'each';
+const mDigits = (m) => (m.rows ? String(mTotal(m)) : mEachMode(m) ? m.each || '' : m.amt);
+const mAmt = (m) => (m.type === 'tf' ? Number(m.amt) || 0 : mTotal(m));
 
 /* ================= odometer + counters ================= */
 function odoShape(el, value) {
@@ -1060,7 +1065,7 @@ function mStruk() {
   <button class="sp-toggle ic-toggle ${f.perItem ? 'on' : ''}" data-a="icToggle"><span class="ic"><i data-lucide="tags"></i></span><span><b>Kategori per item</b><small>${f.perItem ? `${new Set(f.items.filter(icValid).map((it) => it.cat + '|' + it.sub)).size} kategori · ketuk chip untuk mengganti` : 'Barangnya beda-beda kategori? Kategorikan tiap item'}</small></span><span class="sw ${f.perItem ? 'on' : ''}"><i></i></span></button>
   <button class="sp-toggle ${f.split ? 'on' : ''}" data-a="spToggle"><span class="ic"><i data-lucide="users"></i></span><span><b>Bayar bersama</b><small>${f.split ? 'Ketuk lagi untuk kembali mengubah produk' : 'Struk ini juga berisi pesanan orang lain? Tandai item milik Anda'}</small></span><span class="sw ${f.split ? 'on' : ''}"><i></i></span></button>
   ${f.split ? spHTML(spSync(f), 'st') : f.perItem ? icHTML('st') : `<span class="lab">Produk</span>
-  <div class="st-items">${f.items.map((it, i) => `<div class="st-item"><input class="field" id="sti-n-${i}" value="${esc(it.name)}" placeholder="Nama produk" autocomplete="off" aria-label="Nama produk ${i + 1}"><input class="field" id="sti-a-${i}" inputmode="numeric" value="${it.amount ? fmtN(it.amount) : ''}" placeholder="Rp0" autocomplete="off" aria-label="Harga produk ${i + 1}"><button class="icon-btn" data-a="stiDel" data-i="${i}" aria-label="Hapus produk ${i + 1}"><i data-lucide="x"></i></button></div>`).join('')}
+  <div class="st-items">${f.items.map((it, i) => `<div class="st-item"><input class="field" id="sti-n-${i}" value="${esc(it.name)}" placeholder="Nama produk" autocomplete="off" aria-label="Nama produk ${i + 1}"><input class="field st-q" id="sti-q-${i}" inputmode="decimal" value="${qtyStr(it.qty || 1)}" autocomplete="off" aria-label="Jumlah produk ${i + 1}" title="Jumlah"><input class="field" id="sti-a-${i}" inputmode="numeric" value="${it.amount ? fmtN(it.amount) : ''}" placeholder="Rp0" autocomplete="off" aria-label="Harga produk ${i + 1}"><button class="icon-btn" data-a="stiDel" data-i="${i}" aria-label="Hapus produk ${i + 1}"><i data-lucide="x"></i></button></div>`).join('')}
     <button class="btn2" style="width:100%" data-a="stiAdd"><i data-lucide="plus"></i>Tambah produk yang terlewat</button></div>
   <div class="st-sum" id="stSum">${stSumHTML(f)}</div>`}
   <span class="lab">${f.split ? 'Total struk (semua orang)' : 'Total dibayar'}</span><input class="field amt-field" id="stAmt" inputmode="numeric" value="${f.amount ? fmtN(f.amount) : ''}" placeholder="Rp0" autocomplete="off">
@@ -1229,7 +1234,33 @@ function pvHTML() {
 }
 function refreshPreview() { const pv = $('preview'); if (pv) { pv.innerHTML = pvHTML(); icons(); } }
 
-function amtHTML() { const s = fmtN(Number(S.m.amt) || 0); return 'Rp' + [...s].map((ch, i) => `<span class="${i === s.length - 1 && S.m.amt && S.m.justTyped ? 'dig-in' : ''}">${ch}</span>`).join(''); }
+function amtHTML() { const v = mDigits(S.m), s = fmtN(Number(v) || 0); return 'Rp' + [...s].map((ch, i) => `<span class="${i === s.length - 1 && v && S.m.justTyped ? 'dig-in' : ''}">${ch}</span>`).join(''); }
+/** The quantity row (− 3 + and the unit), the two boxes price per piece / total, or the rows of several items. */
+function mQtyHTML(m) {
+  if (m.type === 'tf') return '';
+  if (m.rows) return `<span class="lab">Barang</span><div class="mrows">${m.rows.map((r, i) => `<div class="mrow"><input class="field" id="mr-n-${i}" value="${esc(r.name)}" placeholder="Nama barang ${i + 1}" autocomplete="off" aria-label="Nama barang ${i + 1}"><div class="sp-step mq-step"><button data-a="mrq" data-i="${i}" data-d="-1" aria-label="Kurangi jumlah barang ${i + 1}"><i data-lucide="minus"></i></button><b>${qtyStr(r.qty)}</b><button data-a="mrq" data-i="${i}" data-d="1" aria-label="Tambah jumlah barang ${i + 1}"><i data-lucide="plus"></i></button></div><input class="field" id="mr-e-${i}" inputmode="numeric" value="${r.each ? fmtN(r.each) : ''}" placeholder="Harga satuan" autocomplete="off" aria-label="Harga satuan barang ${i + 1}"><button class="icon-btn" data-a="mrDel" data-i="${i}" aria-label="Hapus barang ${i + 1}"><i data-lucide="x"></i></button></div>`).join('')}
+    <button class="chip add" data-a="mrAdd"><i data-lucide="plus"></i>Tambah barang</button></div>`;
+  const q = m.qty || 1;
+  return `<div class="mq"><div class="mq-top"><span class="lab">Jumlah</span><div class="sp-step mq-step"><button data-a="mq" data-d="-1" aria-label="Kurangi jumlah"><i data-lucide="minus"></i></button><input id="mqIn" inputmode="decimal" value="${qtyStr(q)}" aria-label="Jumlah barang"><button data-a="mq" data-d="1" aria-label="Tambah jumlah"><i data-lucide="plus"></i></button></div><button class="chip add" data-a="mrAdd"><i data-lucide="plus"></i>Tambah barang</button></div>
+    <div class="hscroll">${Q_UNITS.map((u) => `<button class="chip ${(m.unit || 'buah') === u ? 'on' : ''}" data-a="mqUnit" data-v="${u}">${u}</button>`).join('')}</div>
+    ${q !== 1 ? `<div class="mq-box" id="mqBox">${mqBoxHTML(m)}</div>` : ''}</div>`;
+}
+const mqBoxHTML = (m) => { const t = m.target || 'each'; return `<button class="mq-b ${t === 'each' ? 'on' : ''}" data-a="mqTarget" data-v="each"><small>Harga satuan</small><b class="m">${rp(mEach(m))}</b></button><button class="mq-b ${t === 'total' ? 'on' : ''}" data-a="mqTarget" data-v="total"><small>Total</small><b class="m">${rp(mTotal(m))}</b></button>`; };
+/** After typing: the amount shown, the two boxes, and whether it can be saved (no redraw: the keyboard stays). */
+function mqRefresh() {
+  const m = S.m, ad = $('mamt'); if (ad) { ad.innerHTML = amtHTML(); ad.classList.toggle('zero', !Number(mDigits(m))); }
+  const b = $('mqBox'); if (b) b.innerHTML = mqBoxHTML(m);
+  const sv = $('saveM'); if (sv) sv.disabled = !mAmt(m);
+}
+/** A new quantity: the price per piece or the total stays (whichever is being filled), the other follows. */
+function mSetQty(m, q) {
+  const was = m.qty || 1, t = m.target || 'each';
+  if (was === 1) m.each = m.amt; // (the amount typed for one piece is its price)
+  m.qty = q;
+  if (q === 1) m.amt = t === 'each' ? m.each || m.amt : m.amt;
+  else if (t === 'each') m.amt = String(mTotal(m) || '');
+  else m.each = String(mEach(m) || '');
+}
 /** Fee chips offered: the usual ones plus the remembered and current amounts. */
 const feePicks = (cur, mem) => Array.from(new Set([...FEE_PICKS, mem || 0, cur || 0])).sort((a, b) => a - b);
 const mFee = (m) => (m.fee ?? store.routeFee(m.wallet, m.to) ?? 0);
@@ -1241,19 +1272,21 @@ function mFeeHTML(m) {
   ${fee !== (mem || 0) ? `<button class="chip add fee-keep" data-a="mfeeKeep"><i data-lucide="pin"></i>${fee ? `Jadikan ${rp(fee)} biaya biasa rute ini` : 'Rute ini biasanya gratis'}</button>` : ''}`;
 }
 function mManual() {
-  const m = S.m, cats = m.type === 'in' ? INC() : OUTC(), amt = Number(m.amt) || 0, today = T();
+  const m = S.m, cats = m.type === 'in' ? INC() : OUTC(), amt = mAmt(m), today = T();
+  const adLab = m.type === 'tf' ? 'Nominal' : m.rows ? 'Total' : (m.qty || 1) !== 1 ? (mEachMode(m) ? 'Harga satuan' : 'Total') : 'Nominal';
   const wchips = (key, sel) => WL().map((w) => `<button class="chip ${sel === w.id ? 'on' : ''}" data-a="mset" data-k="${key}" data-v="${w.id}"><i data-lucide="${WALLET_ICON[w.group]}"></i>${esc(w.name)}</button>`).join('');
   const quick = [[today, 'Hari ini'], [addDays(today, -1), 'Kemarin'], [addDays(today, -2), '2 hari lalu']];
   return `<div class="seg" id="typeSeg" style="margin-bottom:10px"><span class="pill"></span>${[['out', 'Pengeluaran'], ['in', 'Pemasukan'], ['tf', 'Transfer']].map(([k, l]) => `<button class="${m.type === k ? 'on' : ''}" data-a="mset" data-k="type" data-v="${k}">${l}</button>`).join('')}</div>
-  <div class="amount-disp"><small>Nominal</small><div class="ad ${amt ? '' : 'zero'}" id="mamt">${amtHTML()}</div></div>
+  <div class="amount-disp"><small>${adLab}</small><div class="ad ${Number(mDigits(m)) ? '' : 'zero'}" id="mamt">${amtHTML()}</div></div>
+  ${mQtyHTML(m)}
   ${m.type === 'tf' ? `<span class="lab">Dari</span><div class="hscroll">${wchips('wallet', m.wallet)}</div><span class="lab">Ke</span><div class="hscroll">${wchips('to', m.to)}</div>${mFeeHTML(m)}` :
   `<span class="lab">Kategori</span><div class="hscroll">${cats.map((k) => `<button class="chip cat ${m.cat === k ? 'on' : ''}" style="--c:${CATS[k].c}" data-a="mset" data-k="cat" data-v="${k}" data-lp="cat" data-cat="${k}"><i data-lucide="${CATS[k].i}"></i>${CATS[k].n}</button>`).join('')}<button class="chip add" data-a="catNewCo" data-inc="${m.type === 'in' ? 1 : 0}"><i data-lucide="plus"></i>Kategori baru</button></div>
   <div class="hscroll">${subsOrd(m.cat).map((s) => subChip(m.cat, s, m.sub === s, `data-a="mset" data-k="sub" data-v="${esc(s)}"`)).join('')}${subTools(m.cat, 'm')}</div>
   <span class="lab">Dompet</span><div class="hscroll">${wchips('wallet', m.wallet)}</div>${m.type === 'out' && !S.editId ? mSplitHTML(m) : ''}`}
   <span class="lab">Tanggal</span><div class="hscroll">${quick.map(([d, l]) => `<button class="chip ${m.date === d ? 'on' : ''}" data-a="mset" data-k="date" data-v="${d}"><i data-lucide="calendar"></i>${l}</button>`).join('')}</div>
   <input class="field" type="date" id="mdate" value="${m.date}" max="${today}" aria-label="Tanggal transaksi">
-  <input class="note-in" id="mnote" placeholder="Catatan (opsional), misal: makan dengan tim" value="${esc(m.note)}" autocomplete="off">
-  <div class="keypad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'].map((k) => `<button data-a="key" data-k="${k}" aria-label="${k === 'del' ? 'Hapus angka' : k}">${k === 'del' ? '<i data-lucide="delete"></i>' : k}</button>`).join('')}</div>
+  <input class="note-in" id="mnote" placeholder="${m.rows && m.type !== 'tf' ? 'Nama tempat (opsional), misal: warteg' : 'Catatan (opsional), misal: makan dengan tim'}" value="${esc(m.note)}" autocomplete="off">
+  ${m.rows && m.type !== 'tf' ? '' : `<div class="keypad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'].map((k) => `<button data-a="key" data-k="${k}" aria-label="${k === 'del' ? 'Hapus angka' : k}">${k === 'del' ? '<i data-lucide="delete"></i>' : k}</button>`).join('')}</div>`}
   <button class="primary" id="saveM" data-a="saveM" ${amt ? '' : 'disabled'}><i data-lucide="check"></i>${S.editId ? 'Simpan perubahan' : 'Simpan'}</button>`;
 }
 
@@ -1781,7 +1814,7 @@ function icLearn(items) { for (const it of items) if (it.src === 'user') { const
 function saveParts(groups, base) {
   const id = 'r-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const all = groups.flatMap((g) => g.items), name = receiptTitle(all, base.shop, groups[0].cat) || 'Struk';
-  return groups.map((g) => store.addTx({ date: base.date, type: 'out', cat: g.cat, sub: g.sub, amount: g.amount, wallet: base.wallet, to: null, note: receiptTitle(g.items, base.shop, g.cat) || CATS[g.cat].n, items: g.items.map((x) => ({ name: x.name, amount: x.amount, ...(x.qty > 1 ? { qty: x.qty } : {}) })), rcpt: id, rcptName: name, ...(base.split ? { split: base.split } : {}), ...(base.from ? { from: base.from } : {}) }));
+  return groups.map((g) => store.addTx({ date: base.date, type: 'out', cat: g.cat, sub: g.sub, amount: g.amount, wallet: base.wallet, to: null, note: receiptTitle(g.items, base.shop, g.cat) || CATS[g.cat].n, items: g.items.map((x) => ({ name: x.name, amount: x.amount, ...(x.qty && x.qty !== 1 ? { qty: x.qty } : {}), ...(x.unit ? { unit: x.unit } : {}) })), rcpt: id, rcptName: name, ...(base.split ? { split: base.split } : {}), ...(base.from ? { from: base.from } : {}) }));
 }
 /* a saved receipt split by category */
 let RC = null;
@@ -1813,7 +1846,7 @@ function rcSave() {
   RC.parts.forEach((p) => store.deleteTx(p.id));
   let made;
   if (groups.length > 1) { made = saveParts(groups, keep); for (const t of made) store.updateTx(t.id, { rcptName: p0.rcptName }); }
-  else { const g = groups[0]; made = [store.addTx({ date: p0.date, type: 'out', cat: g.cat, sub: g.sub, amount: RC.total, wallet: p0.wallet, to: null, note: p0.rcptName || receiptTitle(g.items, '', g.cat), items: g.items.map((x) => ({ name: x.name, amount: x.amount, ...(x.qty > 1 ? { qty: x.qty } : {}) })), ...(p0.split ? { split: p0.split } : {}), ...(p0.from ? { from: p0.from } : {}) })]; }
+  else { const g = groups[0]; made = [store.addTx({ date: p0.date, type: 'out', cat: g.cat, sub: g.sub, amount: RC.total, wallet: p0.wallet, to: null, note: p0.rcptName || receiptTitle(g.items, '', g.cat), items: g.items.map((x) => ({ name: x.name, amount: x.amount, ...(x.qty && x.qty !== 1 ? { qty: x.qty } : {}), ...(x.unit ? { unit: x.unit } : {}) })), ...(p0.split ? { split: p0.split } : {}), ...(p0.from ? { from: p0.from } : {}) })]; }
   markFresh(made); closeSheet(); refresh(); toast(groups.length > 1 ? `Disimpan dalam ${groups.length} kategori` : 'Disimpan dalam 1 kategori');
 }
 
@@ -1888,14 +1921,14 @@ function saveSplitStruk(f, el) {
 }
 /* manual: split the amount equally */
 function mSplitHTML(m) {
-  const sp = m.sp || {}, amt = Number(m.amt) || 0, n = sp.n || 2, share = Math.round(amt / n);
+  const sp = m.sp || {}, amt = mAmt(m), n = sp.n || 2, share = Math.round(amt / n);
   return `<button class="sp-toggle ${sp.on ? 'on' : ''}" data-a="mSplit"><span class="ic"><i data-lucide="users"></i></span><span><b>Bagi rata</b><small>${sp.on ? `Bagian Anda ${rp(share)} dari ${rp(amt)}` : 'Bayar bersama: catat bagian Anda saja'}</small></span><span class="sw ${sp.on ? 'on' : ''}"><i></i></span></button>
   ${sp.on ? `<div class="sp-box sm"><div class="sp-people"><span><b>Dibagi berapa orang?</b></span><div class="sp-step"><button data-a="mSplitN" data-d="-1" aria-label="Kurangi"><i data-lucide="minus"></i></button><b>${n}</b><button data-a="mSplitN" data-d="1" aria-label="Tambah"><i data-lucide="plus"></i></button></div></div>
     ${partner() ? `<button class="sp-who pa ${sp.pa ? 'on' : ''}" data-a="mSplitPa">${sp.pa ? '<i data-lucide="check"></i>' : ''}Kirim 1 bagian (${rp(share)}) ke ${esc(pName())}</button>` : ''}</div>` : ''}`;
 }
-function saveSplitManual(m, amt, note, el) {
+function saveSplitManual(m, amt, note, el, items) {
   const n = m.sp.n || 2, share = Math.round(amt / n);
-  const t = store.addTx({ date: m.date, type: 'out', cat: m.cat, sub: m.sub, amount: share, wallet: m.wallet, to: null, note, split: { total: amt, n } }); markFresh([t]);
+  const t = store.addTx({ date: m.date, type: 'out', cat: m.cat, sub: m.sub, amount: share, wallet: m.wallet, to: null, note, split: { total: amt, n }, ...(items ? { items } : {}) }); markFresh([t]);
   const sent = m.sp.pa && partner() ? sendPart({ v: 1, kind: 'bill', note, store: '', date: m.date, cat: m.cat, sub: m.sub, amount: share, items: [], total: amt, n }, el) : false;
   const src = $('mamt'); S.m = null;
   celebrate(rp(share), 'out', src, `Bagian Anda ${rp(share)} dari ${rp(amt)}${sent ? ` · dikirim ke ${pName()}` : ''}`);
@@ -2015,7 +2048,7 @@ function sInbox() {
     const cat = CATS[p.cat] && !CATS[p.cat].hidden && !CATS[p.cat].inc ? p.cat : (kwHit(p.note || '')?.cat || OUTC()[0]);
     IBX = { id: r.id, cat, sub: CATS[cat].subs.includes(p.sub) ? p.sub : subsOrd(cat)[0], wallet: defaults().cash, gpick: null, gcat: null };
     const its = (Array.isArray(p.items) ? p.items : []).filter((x) => x && x.name && x.amount > 0);
-    const withCat = its.map((x) => { const sb = fixSub(x.cat, x.sub); return { name: String(x.name), amount: Math.round(x.amount), ...(x.qty > 1 ? { qty: x.qty } : {}), ...(sb && catOk(x.cat, sb) ? { cat: x.cat, sub: sb } : { cat: IBX.cat, sub: IBX.sub }) }; });
+    const withCat = its.map((x) => { const sb = fixSub(x.cat, x.sub); return { name: String(x.name), amount: Math.round(x.amount), ...(x.qty && x.qty !== 1 ? { qty: x.qty } : {}), ...(x.unit ? { unit: x.unit } : {}), ...(sb && catOk(x.cat, sb) ? { cat: x.cat, sub: sb } : { cat: IBX.cat, sub: IBX.sub }) }; });
     const g = its.some((x) => x.cat) ? groupByCat(withCat, Math.round(p.amount || 0)) : [];
     IBX.groups = g.length > 1 ? g : null;
   }
@@ -2038,7 +2071,7 @@ function ibAnswer(status, el) {
   const r = PT.waiting[0]; if (!r) return;
   const p = r.payload || {}, from = r.from_name || pName();
   if (status === 'done') {
-    const items = (Array.isArray(p.items) ? p.items : []).filter((x) => x && x.name && x.amount > 0).map((x) => ({ name: String(x.name), amount: Math.round(x.amount), ...(x.qty > 1 ? { qty: x.qty } : {}) }));
+    const items = (Array.isArray(p.items) ? p.items : []).filter((x) => x && x.name && x.amount > 0).map((x) => ({ name: String(x.name), amount: Math.round(x.amount), ...(x.qty && x.qty !== 1 ? { qty: x.qty } : {}), ...(x.unit ? { unit: x.unit } : {}) }));
     const date = p.date && p.date <= T() ? p.date : T(), split = p.total ? { total: p.total, n: p.n || 2 } : null;
     if (IBX.groups) {
       // regroup: the partner may have moved two groups into the same category
@@ -3477,6 +3510,11 @@ function bindEvents() {
     if (id === 'nl') { S.nl = e.target.value; S.nlPick = null; syncHL(); refreshPreview(); }
     if (id === 'rcReal') rcLiveUpdate();
     if (id === 'mnote') S.m.note = e.target.value;
+    // rows of several items: name and price per piece (no redraw while typing)
+    if (id.startsWith('mr-') && S.m?.rows) {
+      const r = S.m.rows[Number(id.slice(5))]; if (!r) return;
+      if (id[3] === 'n') r.name = e.target.value; else { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; r.each = Number(v) || 0; delete r.amt; mqRefresh(); }
+    }
     if (id === 'mdate' && e.target.value) { S.m.date = e.target.value > T() ? T() : e.target.value; const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; }
     if (id === 'obName') S.ob.name = e.target.value;
     if (id === 'stAmt') { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; S.struk.form.amount = Number(v) || 0; const b = document.querySelector('[data-a="saveStruk"]'); if (b) b.disabled = !v; const sm = $('stSum'); if (sm) sm.innerHTML = stSumHTML(S.struk.form); }
@@ -3484,6 +3522,7 @@ function bindEvents() {
     if (id.startsWith('sti-')) {
       const f = S.struk.form, i = Number(id.slice(6)), it = f.items[i]; if (!it) return;
       if (id[4] === 'n') it.name = e.target.value;
+      else if (id[4] === 'q') { const q = parseFloat(e.target.value.replace(',', '.')); if (q > 0 && q < 10000) it.qty = q; else if (!e.target.value.trim()) delete it.qty; } // (the line price stays)
       else { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; it.amount = Number(v) || 0; }
       refreshNote(f);
       const sm = $('stSum'); if (sm) sm.innerHTML = stSumHTML(f);
@@ -3502,6 +3541,12 @@ function bindEvents() {
   document.addEventListener('scroll', (e) => { if (e.target.id === 'nl') syncHL(); }, true);
   // shared bill: the shares follow a corrected receipt total once the field is left
   document.addEventListener('change', (e) => { if (e.target.id === 'stAmt' && S.struk?.form?.split) spRedraw('st'); });
+  // a quantity typed by hand ("1,25" kg): applied when the field is left
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'mqIn' || !S.m) return;
+    const q = readQtyIn(e.target.value, S.m.unit || ''); if (q) mSetQty(S.m, q); else toast(/[.,]/.test(e.target.value) ? 'Pecahan hanya untuk kg atau liter' : 'Jumlahnya belum benar');
+    const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc;
+  });
   document.addEventListener('change', (e) => {
     const id = e.target.id, f = e.target.files?.[0]; if (!f) return;
     if (id === 'restoreFile') readBackupFile(f);
@@ -3659,7 +3704,7 @@ function onClick(e) {
     }
     case 'edit': {
       const t = TX().find((x) => x.id === d.id); if (!t) break; closeSheet(true);
-      S.editId = t.id; S.m = { type: t.type, amt: String(t.amount), cat: t.cat || 'makan', sub: t.sub || CATS.makan.subs[0], wallet: t.wallet, to: t.to || defaults().cash, date: t.date, note: t.note, justTyped: false, fee: t.type === 'tf' ? store.feeOf(t.id) : null };
+      S.editId = t.id; S.m = { type: t.type, amt: String(t.amount), cat: t.cat || 'makan', sub: t.sub || CATS.makan.subs[0], wallet: t.wallet, to: t.to || defaults().cash, date: t.date, note: t.note, justTyped: false, fee: t.type === 'tf' ? store.feeOf(t.id) : null, qty: 1, unit: '', target: 'each', each: '', rows: null, ...(t.type === 'tf' ? {} : mFromTx(t)) };
       openComposer('manual', app().clientWidth / 2, app().clientHeight / 2); break;
     }
     /* kalimat */
@@ -3833,22 +3878,41 @@ function onClick(e) {
       const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; break;
     }
     case 'key': {
-      const m = S.m; if (d.k === 'del') m.amt = m.amt.slice(0, -1); else if ((m.amt + d.k).length <= 12) m.amt = (m.amt + d.k).replace(/^0+/, ''); m.justTyped = d.k !== 'del';
-      const ad = $('mamt'); ad.innerHTML = amtHTML(); ad.classList.toggle('zero', !Number(m.amt)); $('saveM').disabled = !Number(m.amt);
+      const m = S.m; if (m.rows && m.type !== 'tf') break;
+      // with a quantity, the keypad fills the price per piece or the total (the other follows)
+      const each = mEachMode(m), key = each ? 'each' : 'amt', cur = m[key] || '';
+      if (d.k === 'del') m[key] = cur.slice(0, -1); else if ((cur + d.k).length <= 12) m[key] = (cur + d.k).replace(/^0+/, ''); m.justTyped = d.k !== 'del';
+      if (m.type !== 'tf' && (m.qty || 1) !== 1) { if (each) m.amt = String(mTotal(m) || ''); else m.each = String(mEach(m) || ''); }
+      mqRefresh();
       const r = el.getBoundingClientRect(), rp2 = document.createElement('span'); rp2.className = 'ripple'; rp2.style.left = (e.clientX || r.left + r.width / 2) - r.left + 'px'; rp2.style.top = (e.clientY || r.top + r.height / 2) - r.top + 'px'; el.appendChild(rp2); setTimeout(() => rp2.remove(), 520);
       break;
+    }
+    /* quantities in the manual form (J2) */
+    case 'mq': { const m = S.m; mSetQty(m, stepQty(m.qty || 1, m.unit || '', Number(d.d) > 0 ? 1 : -1)); const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; break; }
+    case 'mqUnit': { const m = S.m; m.unit = d.v === 'buah' ? '' : d.v; const q = readQtyIn(String(m.qty || 1), m.unit) || Math.max(1, Math.round(m.qty || 1)); if (q !== (m.qty || 1)) mSetQty(m, q); const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; break; }
+    case 'mqTarget': { const m = S.m; if (d.v === 'each') m.each = String(mEach(m) || ''); else m.amt = String(mTotal(m) || ''); m.target = d.v; const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; break; }
+    case 'mrAdd': {
+      const m = S.m; if (!m.rows) { m.rows = toRows(m); m.note = ''; } else m.rows.push({ name: '', qty: 1, unit: '', each: 0 });
+      const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; later(60, () => $('mr-n-' + (S.m.rows.length - 1))?.focus()); break;
+    }
+    case 'mrq': { const r = S.m.rows?.[Number(d.i)]; if (!r) break; r.qty = stepQty(r.qty, r.unit, Number(d.d) > 0 ? 1 : -1); delete r.amt; const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; break; }
+    case 'mrDel': {
+      const m = S.m; if (!m.rows) break; m.rows.splice(Number(d.i), 1);
+      if (m.rows.length <= 1) Object.assign(m, fromRows(m.rows[0] || { name: '', qty: 1, unit: '', each: 0 })); // (one left: the normal form again)
+      const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; break;
     }
     case 'mfee': { const m = S.m; if (d.v === 'x') m.feeOther = !m.feeOther; else { m.fee = Number(d.v); m.feeOther = false; } const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; if (m.feeOther) later(50, () => $('mFeeIn')?.focus()); break; }
     case 'mfeeIn': { const v = Number(digitsOnly($('mFeeIn')?.value || '')); if (!v) { toast('Tulis jumlah biayanya'); break; } S.m.fee = v; S.m.feeOther = false; const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; break; }
     case 'mfeeKeep': { const m = S.m, f = mFee(m); store.rememberFee(m.wallet, m.to, f); const sc = $('cobody').scrollTop; rerenderMode(); $('cobody').scrollTop = sc; toast(f ? `${W(m.wallet).name} → ${W(m.to).name} biasanya ${rp(f)}` : `${W(m.wallet).name} → ${W(m.to).name} biasanya gratis`); break; }
     case 'saveM': {
-      const m = S.m, amt = Number(m.amt); if (!amt) break; if (m.type === 'tf' && m.wallet === m.to) { toast('Pilih dompet tujuan yang berbeda'); break; }
-      const note = m.note.trim() || (m.type === 'tf' ? tfNote({ note: 'Transfer', to: m.to }) : m.sub);
-      if (m.type === 'out' && !S.editId && m.sp?.on) { saveSplitManual(m, amt, note, el); break; }
-      const rec = { date: m.date, type: m.type, cat: m.type === 'tf' ? null : m.cat, sub: m.type === 'tf' ? null : m.sub, amount: amt, wallet: m.wallet, to: m.type === 'tf' ? m.to : null, note };
+      const m = S.m; if (!mAmt(m)) break; if (m.type === 'tf' && m.wallet === m.to) { toast('Pilih dompet tujuan yang berbeda'); break; }
+      // quantities and several items (J2): the amount, the title and the items come from the form
+      const sv = m.type === 'tf' ? null : mSave(m, m.sub), amt = sv ? sv.amount : mAmt(m);
+      if (!amt) break;
+      const note = sv ? sv.note : m.note.trim() || tfNote({ note: 'Transfer', to: m.to });
+      if (m.type === 'out' && !S.editId && m.sp?.on) { saveSplitManual(m, amt, note, el, sv?.items); break; }
+      const rec = { date: m.date, type: m.type, cat: m.type === 'tf' ? null : m.cat, sub: m.type === 'tf' ? null : m.sub, amount: amt, wallet: m.wallet, to: m.type === 'tf' ? m.to : null, note, ...(sv?.items || S.editId ? { items: sv?.items } : {}) };
       const fee = m.type === 'tf' ? mFee(m) : 0, mem = m.type === 'tf' ? store.routeFee(m.wallet, m.to) : null;
-      // one item with a quantity: a new amount keeps the quantity (the price per piece follows)
-      if (S.editId) { const old = TX().find((x) => x.id === S.editId); if (old?.items?.length === 1 && old.items[0].amount !== rec.amount && rec.amount > 0) rec.items = [{ ...old.items[0], amount: rec.amount }]; }
       if (S.editId) { const t = store.updateTx(S.editId, rec); if (t) { if (t.type === 'tf') store.setFee(t.id, fee); markFresh([t]); } S.m = null; closeComposer(); refresh(); toast('Perubahan disimpan'); break; }
       const t = store.addTx(rec); markFresh([t]);
       if (m.type === 'tf' && fee > 0) { store.setFee(t.id, fee); if (mem == null) store.rememberFee(m.wallet, m.to, fee); }
@@ -3900,12 +3964,12 @@ function onClick(e) {
       const f = S.struk.form; if (!f.amount) break;
       if (f.split) { saveSplitStruk(f, el); break; }
       if (f.perItem) {
-        const its = f.items.filter(icValid).map((it) => ({ name: it.name.trim(), amount: it.amount, ...(it.qty > 1 ? { qty: it.qty } : {}), cat: it.cat || f.cat, sub: it.sub || f.sub }));
+        const its = f.items.filter(icValid).map((it) => ({ name: it.name.trim(), amount: it.amount, ...(it.qty && it.qty !== 1 ? { qty: it.qty } : {}), ...(it.unit ? { unit: it.unit } : {}), cat: it.cat || f.cat, sub: it.sub || f.sub }));
         const groups = groupByCat(its, f.amount); icLearn(f.items);
         if (groups.length > 1) { const made = saveParts(groups, { date: f.date, wallet: f.wallet, shop: f.shop }); markFresh(made); S.struk = { phase: 'idle' }; celebrate(rp(f.amount), 'out', el, `Struk tersimpan dalam ${groups.length} kategori: ${rp(f.amount)}`); break; }
         if (groups[0]) { f.cat = groups[0].cat; f.sub = groups[0].sub; }
       }
-      const items = f.items.filter((it) => it.name.trim() && it.amount > 0).map((it) => ({ name: it.name.trim(), amount: it.amount, ...(it.qty > 1 ? { qty: it.qty } : {}) }));
+      const items = f.items.filter((it) => it.name.trim() && it.amount > 0).map((it) => ({ name: it.name.trim(), amount: it.amount, ...(it.qty && it.qty !== 1 ? { qty: it.qty } : {}), ...(it.unit ? { unit: it.unit } : {}) }));
       const t = store.addTx({ date: f.date, type: 'out', cat: f.cat, sub: f.sub, amount: f.amount, wallet: f.wallet, to: null, note: (f.note || 'Belanja').trim(), ...(items.length ? { items } : {}) }); markFresh([t]);
       S.struk = { phase: 'idle' }; celebrate(rp(f.amount), 'out', el, `Struk tersimpan: ${rp(f.amount)}`); break;
     }
