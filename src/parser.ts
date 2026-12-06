@@ -3,6 +3,7 @@ import { addDays, pad, esc } from './format.ts';
 import { CATS, KW, KW_IN, kwBest, type TxType } from './model.ts';
 import { histHit, type HistHit } from './smart.ts';
 import { SPLIT_RE, splitCount } from './split.ts';
+import { readQty, type QItem } from './qtyparse.ts';
 
 export interface WalletAlias { id: string; aliases: string[] }
 export interface ParseCtx {
@@ -25,6 +26,10 @@ export interface Parsed {
   fee?: number;
   /** "bagi 3": the amount is my share of `total`, split between `n` people. */
   split?: { n: number; total: number };
+  /** Quantities ("es teh 3x5rb") or several items in one record ("nasi 2x5rb + tempe 3x2rb"): each line's total. */
+  items?: QItem[];
+  /** The place written with several items ("warteg"), used for the title. */
+  place?: string;
 }
 
 const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -87,10 +92,17 @@ export function parseLine(raw: string, ctx: ParseCtx): Parsed {
   const fm = t.match(FEE_RE), full = t;
   if (fm && fm.index !== undefined) { r.fee = feeValue(fm[2], fm[3] || ''); t = blank(t, fm.index, fm[0].length); if (!/\d/.test(t)) { t = full; delete r.fee; } }
 
+  // quantities ("3x5rb", "3 gelas 15rb") and several items joined by "+": the amount is the sum of the lines
+  const qr = readQty(t, STOP);
+  if (qr) {
+    r.amount = qr.total; r.assumed = qr.assumed; r.items = qr.items; if (qr.place) r.place = qr.place; t = qr.rest;
+    // several items: the category is guessed from the place and the dearest item ("warteg nasi + … + es teh" is a meal)
+    if (qr.items.length > 1) { const top = qr.items.slice().sort((a, b) => b.amount - a.amount)[0]; t = ' ' + [qr.place, top.name.toLowerCase()].filter(Boolean).join(' ') + ' '; }
+  }
   const re = new RegExp(AMT_RE.source, 'g');
   let best: { v: number; score: number; assumed: boolean; s: string; idx: number } | null = null;
   let mm2: RegExpExecArray | null;
-  while ((mm2 = re.exec(t))) {
+  while (!qr && (mm2 = re.exec(t))) {
     const num = mm2[1], suf = mm2[2] || '';
     let v: number, assumed = false;
     if (/^(rb|ribu|rbu|k)$/.test(suf)) v = decNum(num) * 1e3;
@@ -119,6 +131,7 @@ export function parseLine(raw: string, ctx: ParseCtx): Parsed {
     // The UI turns 'Transfer' into a friendly note with wallet names ("Isi saldo GoPay").
     if (r.fee !== undefined && !(r.fee > 0)) delete r.fee;
     r.note = /\btarik\b/.test(raw.toLowerCase()) ? 'Tarik tunai' : /\b(nabung|tabungan)\b/.test(raw.toLowerCase()) ? 'Tabungan' : 'Transfer';
+    delete r.items; delete r.place;
     return r;
   }
   if (found.length) r.wallet = found[0].k;
@@ -150,10 +163,15 @@ export function parseLine(raw: string, ctx: ParseCtx): Parsed {
   if (!found.length) r.wallet = r.type === 'in' ? ctx.defaults.bank : ctx.defaults.cash;
   const note = t.replace(STOP, ' ').replace(/[^a-z0-9&\- ]/g, ' ').replace(/\s+/g, ' ').trim();
   r.note = note ? note.charAt(0).toUpperCase() + note.slice(1) : (r.sub || '');
+  // with items: one item is named as itself; several are titled by the place ("Warteg · 3 barang") or their names
+  if (r.items) {
+    const its = r.items;
+    r.note = its.length === 1 ? its[0].name : r.place ? `${r.place.charAt(0).toUpperCase() + r.place.slice(1)} · ${its.length} barang` : its.map((x, i) => (i ? x.name.toLowerCase() : x.name)).join(', ');
+  }
   return r;
 }
 
-const COUNT_WORD = /^\s*(bulan|bln|hari|minggu|tahun|thn|kali|orang|org|pcs|buah|bungkus|bks|porsi|kg|gr|gram|liter|lot|lembar|botol|kaleng|dus|pak|pack)\b/i;
+const COUNT_WORD = /^\s*(bulan|bln|hari|minggu|tahun|thn|kali|orang|org|pcs|buah|bungkus|bks|porsi|kg|gr|gram|liter|lot|lembar|botol|kaleng|dus|pak|pack|gelas|cup|biji|potong|tusuk|mangkok|mangkuk|piring|ekor|ikat|butir|sachet|ons|ml|kotak|box)\b/i;
 const SKIP_KEY = new Set(['bulan', 'bln', 'hari', 'minggu', 'tahun', 'thn', 'kali', 'untuk', 'buat', 'bayar', 'beli', 'yang', 'dan', 'dari', 'pakai', 'tunai', 'rupiah']);
 /**
  * What to remember when the user corrects a category: the first two meaningful words of the note ("Sewa kos 3 bulan"
@@ -198,6 +216,8 @@ export function highlightHTML(text: string, ctx: ParseCtx, prev: Set<string> | n
     if (r.cls === 'h-amt' && !/\d/.test(text.slice(r.s, r.e))) continue;
     // "3 bulan", "2 orang", "5 kg": a count, not money
     if (r.cls === 'h-amt' && /^\d{1,3}$/.test(text.slice(r.s, r.e).trim()) && COUNT_WORD.test(text.slice(r.e))) continue;
+    // "3x5rb" / "5rb x3": the 3 is how many, not money
+    if (r.cls === 'h-amt' && /^\d{1,3}$/.test(text.slice(r.s, r.e).trim()) && (/^\s*[x×*]\s*\d/i.test(text.slice(r.e)) || /[x×*]\s*$/i.test(text.slice(Math.max(0, r.s - 2), r.s)))) continue;
     if (!taken.some((x) => r.s < x.e && r.e > x.s)) taken.push(r);
   }
   taken.sort((a, b) => a.s - b.s);

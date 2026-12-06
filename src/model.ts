@@ -30,7 +30,7 @@ export interface Tx {
   due?: string;
   est?: boolean;
   /** Products read from a receipt photo (name, line price, quantity). */
-  items?: { name: string; amount: number; qty?: number }[];
+  items?: { name: string; amount: number; qty?: number; unit?: string }[];
   /** This expense is the admin fee of that transfer (shown together with it, edited and deleted with it). */
   feeOf?: string;
   /** A balance adjustment from the balance check ("Selisih saldo"): counted in totals, left out of "most spent" views. */

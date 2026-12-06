@@ -352,8 +352,12 @@ export function say(r: Read, env: SayEnv): Answer {
   }
 
   if (q.intent === 'count') {
+    // with quantities ("es teh 3x5rb"): how many times AND how many pieces ("5x (12 gelas)")
+    const pcs = (h: Hit) => (h.items.length ? h.items.reduce((s, it) => s + (it.qty || 1), 0) : h.t.items?.length === 1 ? h.t.items[0].qty || 1 : 1);
+    const P = use.reduce((s, h) => s + pcs(h), 0), units = [...new Set(use.flatMap((h) => (h.items.length ? h.items : h.t.items?.length === 1 ? h.t.items : [])).map((it) => (it as { unit?: string }).unit || '').filter(Boolean))];
+    const pcsTxt = q.units.length && P > n ? ` (${String(Math.round(P * 10) / 10).replace('.', ',')} ${units.length === 1 ? units[0] : 'buah'})` : '';
     return {
-      kind: 'ok', text: q.units.length ? `${Hey(`${spanLbl} ${vs} ${plural(n)}`)}${em}, totalnya ${rs(sum)}.${tail}` : `${Hey(`${spanLbl} ada ${n} transaksi ${isIn ? 'pemasukan' : 'pengeluaran'}`)}, totalnya ${rs(sum)}.`, big: plural(n), bigSub: `${spanLbl} · total ${rs(sum)}`, tone: 'flat',
+      kind: 'ok', text: q.units.length ? `${Hey(`${spanLbl} ${vs} ${plural(n)}${pcsTxt}`)}${em}, totalnya ${rs(sum)}.${tail}` : `${Hey(`${spanLbl} ada ${n} transaksi ${isIn ? 'pemasukan' : 'pengeluaran'}`)}, totalnya ${rs(sum)}.`, big: plural(n), bigSub: `${spanLbl} · total ${rs(sum)}`, tone: 'flat',
       ...rows(use, env), how, assume, alts, next: follow(q, env),
     };
   }

@@ -83,15 +83,21 @@ export function entriesOf(hits: Hit[]): Entry[] {
     const base = { h, id: t.id, date: t.date, at: t.createdAt || 0, per: null, unit: '', assumed: false };
     if (h.items.length) {
       for (const it of h.items) {
-        const p = productOf(it.name), k = it.qty && it.qty > 1 ? it.qty : 1;
+        const p = productOf(it.name), k = it.qty && it.qty > 0 ? it.qty : 1;
         let qty = p.qty;
-        if (qty && k > 1) qty = { ...qty, n: qty.n * k, said: `${k} × ${qty.said}` };
+        // a quantity with its unit written when recording ("telur 1,5kg", "es teh 3 gelas"): that is the amount bought
+        const u = (it as { unit?: string }).unit;
+        if (!qty && u) qty = readQty(`${k} ${u}`) || { n: k, base: 'n', unit: u, said: `${k} ${u}` };
+        else if (qty && k > 1) qty = { ...qty, n: qty.n * k, said: `${k} × ${qty.said}` };
         else if (!qty && k > 1) qty = { n: k, base: 'n', unit: 'pcs', said: `${k} pcs` };
         if (p.key) out.push({ ...base, raw: it.name, name: p.name, key: p.key, paid: it.amount, qty, split: false });
       }
     } else {
       const raw = t.note || t.rcptName || '', p = productOf(raw);
-      if (p.key) out.push({ ...base, raw, name: p.name, key: p.key, paid: t.split ? t.split.total : h.amt, qty: p.qty, split: !!t.split });
+      // one item with a quantity ("es teh 3x5rb"): the amount bought is in the item
+      const one = t.items?.length === 1 ? t.items[0] : null, k = one?.qty && one.qty > 0 ? one.qty : 1, u = one?.unit;
+      const qty = p.qty || (one && (k !== 1 || u) ? readQty(`${k} ${u || ''}`.trim()) || { n: k, base: 'n' as Base, unit: u || 'pcs', said: `${k} ${u || 'pcs'}` } : null);
+      if (p.key) out.push({ ...base, raw, name: p.name, key: p.key, paid: t.split ? t.split.total : h.amt, qty, split: !!t.split });
     }
   }
   return out;

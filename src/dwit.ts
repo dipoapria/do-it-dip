@@ -308,7 +308,8 @@ function recHTML(rc) {
   if (rc.done) return `<div class="dw-rec"><span class="dw-done">Tercatat ✓ ${rc.items.length > 1 ? `${rc.items.length} transaksi` : ''}</span></div>`;
   const row = (p, i) => {
     const c = p.type === 'tf' ? { c: '#3D7BFF', i: 'arrow-left-right', n: 'Transfer' } : CATS[p.cat] || { c: '#94A3B8', i: 'tag', n: p.cat };
-    const where = p.type === 'tf' ? `${api.walletName(p.wallet)} → ${api.walletName(p.to)}${p.fee ? ` · admin ${rs(p.fee)}` : ''}` : `${c.n}${p.sub ? ` · ${p.sub}` : ''} · ${api.walletName(p.wallet)}`;
+    const its = p.items || [], q = its.length === 1 && (its[0].qty || 1) !== 1 ? `${String(its[0].qty).replace('.', ',')}${its[0].unit ? ' ' + its[0].unit : ''} × ${rs(Math.round(its[0].amount / its[0].qty))} · ` : its.length > 1 ? `${its.map((x) => `${x.name}${(x.qty || 1) !== 1 ? ` ×${String(x.qty).replace('.', ',')}` : ''}`).join(', ')} · ` : '';
+    const where = p.type === 'tf' ? `${api.walletName(p.wallet)} → ${api.walletName(p.to)}${p.fee ? ` · admin ${rs(p.fee)}` : ''}` : `${q}${c.n}${p.sub ? ` · ${p.sub}` : ''} · ${api.walletName(p.wallet)}`;
     return `<label class="dw-rec-r" style="--i:${i}"><input type="checkbox" checked data-dw="recTog" data-i="${i}"><span class="dw-ic" style="--c:${c.c}"><i data-lucide="${c.i}"></i></span><span class="dw-rm"><b>${esc(p.note || c.n)}</b><small>${esc(where)} · ${esc(dayLbl(Date.parse(p.date + 'T12:00:00')))}</small></span><em class="m dw-t-${p.type}">${p.type === 'in' ? '+' : p.type === 'out' ? '−' : ''}${esc(rs(p.amount))}</em></label>`;
   };
   return `<div class="dw-rec" data-k="${esc(rc.k)}" data-items="${esc(JSON.stringify(rc.items))}">${rc.items.map(row).join('')}
@@ -434,7 +435,7 @@ function answerFor(text, tm) {
   if (r.answer.cmd?.kind === 'record') {
     // several in one sentence: one line each, as the quick-record box reads them (a comma inside "1,5jt" stays)
     r.answer.cmd.text = r.answer.cmd.text.replace(/\s*;\s*|,(?!\d)\s*/g, '\n').trim();
-    const items = (api.parse?.(r.answer.cmd.text) || []).filter((p) => p.amount > 0).map((p) => ({ type: p.type, cat: p.cat, sub: p.sub, amount: p.amount, wallet: p.wallet, to: p.to, note: p.note, date: p.date, fee: p.fee || 0, feeMem: p.feeMem ?? null, ...(p.split ? { split: p.split } : {}) }));
+    const items = (api.parse?.(r.answer.cmd.text) || []).filter((p) => p.amount > 0).map((p) => ({ type: p.type, cat: p.cat, sub: p.sub, amount: p.amount, wallet: p.wallet, to: p.to, note: p.note, date: p.date, fee: p.fee || 0, feeMem: p.feeMem ?? null, ...(p.split ? { split: p.split } : {}), ...(p.items ? { items: p.items } : {}) }));
     if (items.length) r.answer.rec = { k: String(Date.now()) + Math.random().toString(36).slice(2, 6), items };
     else r.answer.text = 'Aku belum bisa membaca jumlahnya. Coba misalnya “catat bakso 15rb pakai gopay”.';
   }

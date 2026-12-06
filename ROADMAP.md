@@ -85,6 +85,16 @@ Asisten yang menjawab pertanyaan apa saja soal catatan. Semua angka dihitung di 
 | Tahap 7 — wawasan saat Dwit dibuka | permintaan | ✅ Saat Dwit dibuka dan ada yang baru, Dwit menyapa dengan sampai 3 kartu (peringatan dulu): **pengeluaran tak biasa** bulan ini (barang yang sama ≥2× harga biasanya; satu transaksi ≥3× biasanya di kategorinya dan ≥100rb; kategori ≥30% dan ≥200rb di atas rata-rata 3 bulan pada tanggal yang sama; hari ≥2× rata-rata harian dan ≥150rb — sewa, cicilan, transaksi rutin, transfer, investasi tidak dihitung; satu transaksi besar tidak memunculkan tiga kartu), **lebih hemat** (kategori jauh di bawah biasanya; kebiasaan lebih jarang — mulai tanggal 7) dan **harga naik** (dibeli ≥3×, terakhir ≥10% di atas biasanya, dalam 30 hari). Tiap kartu punya tombol yang menanyakan rinciannya ke Dwit dan *Sudah tahu* (tidak diangkat lagi kecuali angkanya berubah jauh). Titik merah di wajah Dwit kalau ada peringatan yang belum dilihat. Sakelar *Wawasan saat dibuka* di menu Dwit. Ikut dibetulkan: jarak aneh di gelembung pertanyaan yang berisi nominal |
 | Tahap 8 — bantuan AI untuk kalimat yang belum dipahami | permintaan | ✅ *Tanya AI* ditawarkan saat Dwit tidak paham atau ragu, setelah *Bukan ini maksudku*, dan sebagai tautan kecil di bawah setiap jawaban. Setiap kali ada kartu izin yang menunjukkan persis apa yang dikirim: kalimatnya, satu pertanyaan sebelumnya, dan nama kategori & dompet (tanpa angka, saldo, atau transaksi) — [Kirim ke AI] [Jangan]. Gemini (lewat fungsi baru `dwit-ask`, kunci per akun yang sama dengan baca struk) hanya menulis ulang kalimatnya jadi sampai 3 pertanyaan; Dwit menjawab yang bisa dihitung (tanda *Diterjemahkan AI* + *Aku anggap*), sisanya jadi tombol *Maksudmu …?*. Sesudahnya *Ingat untuk lain kali?* (tersimpan bersama kata yang diajarkan, ikut cadangan, bisa dihapus). Tanpa login cadangan online / offline / kuota habis: Dwit menjelaskan sebabnya dan memberi contoh kalimat. Fungsi `dwit-ask` perlu dipasang sekali di Supabase (panduan: supabase/SETUP-AI.md) |
 
+## Jumlah barang dalam satu catatan
+
+Mencatat beberapa buah dari barang yang sama, atau beberapa barang berbeda, dalam satu catatan.
+
+| Fitur | Sumber | Status |
+|---|---|---|
+| J1 — lewat kalimat & Dwit | permintaan | ✅ *es teh 3x5rb*, *5rb x3*, *3 gelas 5rb per gelas*, *satunya 5rb*, *3 gelas 15rb* / *3 es teh 15rb* (angka itu total), *telur 1,5kg 42rb* (pecahan hanya untuk kg/liter/gram); beberapa barang disambung **+** (*warteg nasi 2x5rb + tempe 3x2rb + es teh 4rb gopay* → "Warteg · 3 barang" 20rb, kategori dari barang termahal); patungan dihitung setelah jumlah × harga (*es teh 3x5rb bagi 3* → bagianku 5rb). Pratinjau, daftar ("3 gelas × Rp5.000"), detail transaksi, dan kartu catat Dwit menampilkan rinciannya. Dwit: *berapa kali beli es teh* → "2x (4 gelas)", harga per gelas/porsi memakai jumlahnya. Kalimat tanpa jumlah dibaca sama seperti dulu |
+| J2 — form manual, ubah, daftar barang struk | permintaan | ⏳ |
+| J3 — kategori per barang untuk catatan "+" | permintaan | ⏳ |
+
 ## Keamanan & data
 
 | Fitur | Sumber | Status |

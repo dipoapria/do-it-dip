@@ -39,6 +39,7 @@ import { gridHTML, monthSums, pickerHTML, sumsHTML } from './calview.ts';
 import { addDays, addMonths, BLN, BULAN, dayLabel, daysIn, digitsOnly, esc, fmtN, HARI, HARI_P, longDate, monthName, pad, pct, rp, shortTxt, toD, todayStr } from './format.ts';
 import { BASE_CATS, BOOK_KW, BOOKS, CATS, catsFor, IN_CATS, WALLET_CATALOG, OUT_CATS, WALLET_COLORS, WALLET_ICON } from './model.ts';
 import { highlightHTML, learnKey, parseText } from './parser.ts';
+import { qtyText } from './qtyparse.ts';
 import { balance, monthList, stats } from './stats.ts';
 import * as store from './store.ts';
 
@@ -168,7 +169,8 @@ function txRow(t) {
   }
   const c = catOf(t), w = W(t.wallet), sign = t.type === 'in' ? '+' : t.type === 'out' ? '−' : '';
   const fee = t.type === 'tf' ? feeMap()[t.id] : null;
-  const meta = t.type === 'tf' ? `${esc(w.name)} → ${esc(W(t.to).name)}${fee ? ` <span class="fee-tag">+ admin ${money(fee.amount)}</span>` : ''}` : `${esc(t.sub)} · ${esc(w.name)}${t.split ? ` <span class="fee-tag">· bagi ${t.split.n}</span>` : ''}${t.from ? ` <span class="fee-tag">· dari ${esc(t.from)}</span>` : ''}`;
+  const its = t.items || [], qty = its.length === 1 && (its[0].qty || 1) !== 1 ? `${qtyText(its[0], money)} · ` : its.length > 1 && !/\d+ barang/.test(t.note || '') ? `${its.length} barang · ` : '';
+  const meta = t.type === 'tf' ? `${esc(w.name)} → ${esc(W(t.to).name)}${fee ? ` <span class="fee-tag">+ admin ${money(fee.amount)}</span>` : ''}` : `${qty}${esc(t.sub)} · ${esc(w.name)}${t.split ? ` <span class="fee-tag">· bagi ${t.split.n}</span>` : ''}${t.from ? ` <span class="fee-tag">· dari ${esc(t.from)}</span>` : ''}`;
   return `<button class="tx${t.fresh ? ' fresh' : ''}" data-a="tx" data-id="${t.id}"><span class="ic" style="--c:${c.c}"><i data-lucide="${c.i}"></i></span><span class="tx-main"><b>${t.fixed ? '<i data-lucide="lock" class="fx-ic" aria-label="Pengeluaran tetap"></i>' : ''}${esc(t.note)}</b><small>${t.rec ? '<i data-lucide="repeat" class="rec-ic"></i>' : ''}${meta}</small></span><span class="amt ${t.type}">${sign}${money(t.amount)}</span></button>`;
 }
 function grouped(list) {
@@ -1197,7 +1199,7 @@ function nlItems() {
     return p;
   });
 }
-const sigOf = (p) => ({ amt: p.amount, cat: p.cat + p.sub, wal: p.wallet + (p.to || ''), date: p.date, fee: p.fee || 0 });
+const sigOf = (p) => ({ amt: p.amount, cat: p.cat + p.sub, wal: p.wallet + (p.to || ''), date: p.date, fee: p.fee || 0, items: (p.items || []).length });
 function pvHTML() {
   const items = nlItems();
   if (!items.length) { S.lastSig = []; return `<div class="empty">Pratinjau muncul di sini saat Anda mengetik.<br>Kata yang dikenali langsung diberi warna.</div>`; }
@@ -1216,7 +1218,7 @@ function pvHTML() {
       <div class="fee-in"><input class="field" id="pvFeeIn" inputmode="numeric" placeholder="Jumlah lain, mis. 4.000" autocomplete="off"><button class="btn2" data-a="pvfeeIn" data-i="${i}">Pakai</button></div>
       ${(p.fee || 0) !== (p.feeMem || 0) ? `<button class="chip add" data-a="pvfeeKeep" data-i="${i}"><i data-lucide="pin"></i>${p.fee ? `Jadikan ${rp(p.fee)} biaya biasa rute ini` : 'Rute ini biasanya gratis'}</button>` : ''}</div>` : '';
     const pk = S.nlPick === i && p.type !== 'tf' ? `<div class="picker"><span class="pk-lab">${S.nlCat && CATS[S.nlCat] ? 'Pilih subkategori' : 'Pilih kategori'}</span>${S.nlCat && CATS[S.nlCat] ? pkSubs(S.nlCat) : pkCats()}</div>` : '';
-    return `<div class="pv${prev ? '' : ' new'}"><div class="pv-top"><span class="type ${p.type}">${tl}</span><span class="pv-amt${p.amount ? '' : ' none'}${pop('amt')}">${p.amount ? (p.type === 'in' ? '+' : '') + rp(p.amount) : 'Nominal belum terbaca'}</span></div><div class="pv-note">${esc(p.note)}</div><div class="chips">${chips}</div>${pk}${fk}
+    return `<div class="pv${prev ? '' : ' new'}"><div class="pv-top"><span class="type ${p.type}">${tl}</span><span class="pv-amt${p.amount ? '' : ' none'}${pop('amt')}">${p.amount ? (p.type === 'in' ? '+' : '') + rp(p.amount) : 'Nominal belum terbaca'}</span></div><div class="pv-note">${esc(p.note)}</div>${p.items ? `<div class="pv-items">${p.items.map((it) => `<div><span>${p.items.length > 1 ? esc(it.name) : ''}${(it.qty || 1) !== 1 ? `<em>${qtyText(it, rp)}</em>` : ''}</span><b>${rp(it.amount)}</b></div>`).join('')}</div>` : ''}<div class="chips">${chips}</div>${pk}${fk}
       ${p.assumed ? `<div class="hint"><i data-lucide="info"></i>Angka tanpa satuan dibaca ribuan: ${rp(p.amount)}</div>` : ''}
       ${p.split ? `<div class="hint learned"><i data-lucide="users"></i>Bagian Anda ${rp(p.amount)} dari ${rp(p.split.total)} · bagi ${p.split.n} orang</div>` : ''}
       ${p.type === 'tf' && p.fee ? `<div class="hint learned"><i data-lucide="receipt"></i>${p.feeSrc === 'mem' ? `Biaya admin ${rp(p.fee)} diingat untuk rute ini. ` : ''}Keluar dari ${esc(W(p.wallet).name)} ${rp(p.amount + p.fee)}, masuk ${esc(W(p.to).name)} ${rp(p.amount)}</div>` : ''}
@@ -1345,7 +1347,7 @@ function sTx(id) {
     <div class="kv"><span>${t.type === 'tf' ? 'Dari → Ke' : 'Dompet'}</span><b>${t.type === 'tf' ? `${esc(w.name)} → ${esc(W(t.to).name)}` : esc(w.name)}</b></div>${t.type === 'tf' && feeMap()[t.id] ? `<button class="kv kv-btn" data-a="tx" data-id="${feeMap()[t.id].id}"><span>Biaya admin</span><b>${rp(feeMap()[t.id].amount)} · ${esc(feeMap()[t.id].sub)}<i data-lucide="chevron-right"></i></b></button><div class="kv"><span>Keluar dari ${esc(w.name)}</span><b>${rp(t.amount + feeMap()[t.id].amount)}</b></div>` : ''}${t.feeOf && TX().some((x) => x.id === t.feeOf) ? `<button class="kv kv-btn" data-a="tx" data-id="${t.feeOf}"><span>Biaya untuk</span><b>${esc(TX().find((x) => x.id === t.feeOf).note)}<i data-lucide="chevron-right"></i></b></button>` : ''}
     ${t.rcpt && TX().filter((x) => x.rcpt === t.rcpt).length > 1 ? `<button class="kv kv-btn" data-a="rcptOpen" data-id="${t.rcpt}"><span>Bagian dari struk</span><b>${esc(t.rcptName || 'Struk')}<i data-lucide="chevron-right"></i></b></button>` : ''}${t.split ? `<div class="kv"><span>Bayar bersama</span><b>Bagian Anda dari ${rp(t.split.total)} · ${t.split.n} orang</b></div>` : ''}${t.from ? `<div class="kv"><span>Dikirim oleh</span><b><i data-lucide="send"></i>${esc(t.from)}</b></div>` : ''}
     <div class="kv"><span>Tanggal</span><b>${longDate(t.date)}</b></div>${t.est ? '<div class="kv"><span>Dicatat</span><b>Otomatis · perkiraan bersih</b></div>' : ''}
-    <div class="kv"><span>Buku</span><b>${(BOOKS[t.book] || BOOKS.pribadi).n}</b></div>${t.type === 'out' && !t.debt && !t.inv ? `<button class="kv kv-btn" data-a="txFixed" data-id="${t.id}"><span><i data-lucide="lock"></i>Pengeluaran tetap</span><span class="sw ${t.fixed ? 'on' : ''}" role="switch" aria-checked="${!!t.fixed}"><i></i></span></button>` : ''}${t.items?.length ? `<div class="kv tx-items"><span>Produk</span><div>${t.items.map((it) => `<div><span>${esc(it.name)}${it.qty > 1 && !/\(\d/.test(it.name) ? ` ×${it.qty}` : ''}</span><b>${rp(it.amount)}</b></div>`).join('')}</div></div>` : ''}${rule ? `<div class="kv"><span>Berulang</span><b>${scheduleLabel(rule)} · ${rule.auto ? 'otomatis' : 'tanya dulu'}</b></div>` : ''}</div>
+    <div class="kv"><span>Buku</span><b>${(BOOKS[t.book] || BOOKS.pribadi).n}</b></div>${t.type === 'out' && !t.debt && !t.inv ? `<button class="kv kv-btn" data-a="txFixed" data-id="${t.id}"><span><i data-lucide="lock"></i>Pengeluaran tetap</span><span class="sw ${t.fixed ? 'on' : ''}" role="switch" aria-checked="${!!t.fixed}"><i></i></span></button>` : ''}${t.items?.length ? `<div class="kv tx-items"><span>Produk</span><div>${t.items.map((it) => `<div><span>${esc(it.name)}${(it.qty || 1) !== 1 && !/\(\d/.test(it.name) ? `<small class="tx-q">${qtyText(it, money)}</small>` : ''}</span><b>${rp(it.amount)}</b></div>`).join('')}</div></div>` : ''}${rule ? `<div class="kv"><span>Berulang</span><b>${scheduleLabel(rule)} · ${rule.auto ? 'otomatis' : 'tanya dulu'}</b></div>` : ''}</div>
   ${t.type === 'out' && !t.split && !t.adj && !t.feeOf && !t.debt && !t.inv && !t.from ? `<button class="btn2 wide sp-open" data-a="spTx" data-id="${t.id}"><i data-lucide="users"></i>Bagi tagihan (bayar bersama)</button>` : ''}
   ${t.debt ? `<button class="btn2 wide" data-a="debt" data-id="${t.debt}"><i data-lucide="hand-coins"></i>Buka catatan utang & piutang</button>` : t.inv ? (ASSETS().some((x) => x.id === t.inv) ? `<div class="btn-row"><button class="btn2" data-a="ixEdit" data-id="${t.id}"><i data-lucide="pencil"></i>Ubah</button><button class="btn2" data-a="asset" data-id="${t.inv}"><i data-lucide="chart-candlestick"></i>Buka aset</button></div>` : '') : txButtons(t, rule)}
   ${t.debtInit ? '' : `<button class="danger" data-a="del" data-id="${t.id}">Hapus transaksi</button>`}`);
@@ -3813,7 +3815,7 @@ function onClick(e) {
       const items = nlItems().filter((p) => p.amount > 0); if (!items.length) break;
       const src = document.querySelector('.pv-amt:not(.none)') || el;
       const added = items.map((p) => {
-        const t = store.addTx({ date: p.date, type: p.type, cat: p.type === 'tf' ? null : p.cat, sub: p.type === 'tf' ? null : p.sub, amount: p.amount, wallet: p.wallet, to: p.type === 'tf' ? p.to : null, note: p.note, ...(p.split ? { split: p.split } : {}) });
+        const t = store.addTx({ date: p.date, type: p.type, cat: p.type === 'tf' ? null : p.cat, sub: p.type === 'tf' ? null : p.sub, amount: p.amount, wallet: p.wallet, to: p.type === 'tf' ? p.to : null, note: p.note, ...(p.split ? { split: p.split } : {}), ...(p.items && p.type !== 'tf' ? { items: p.items } : {}) });
         // the admin fee rides along; the first fee typed for a route becomes its usual fee
         if (p.type === 'tf' && p.fee > 0) { store.setFee(t.id, p.fee); if (p.feeMem == null) store.rememberFee(p.wallet, p.to, p.fee); }
         return t;
@@ -3845,6 +3847,8 @@ function onClick(e) {
       if (m.type === 'out' && !S.editId && m.sp?.on) { saveSplitManual(m, amt, note, el); break; }
       const rec = { date: m.date, type: m.type, cat: m.type === 'tf' ? null : m.cat, sub: m.type === 'tf' ? null : m.sub, amount: amt, wallet: m.wallet, to: m.type === 'tf' ? m.to : null, note };
       const fee = m.type === 'tf' ? mFee(m) : 0, mem = m.type === 'tf' ? store.routeFee(m.wallet, m.to) : null;
+      // one item with a quantity: a new amount keeps the quantity (the price per piece follows)
+      if (S.editId) { const old = TX().find((x) => x.id === S.editId); if (old?.items?.length === 1 && old.items[0].amount !== rec.amount && rec.amount > 0) rec.items = [{ ...old.items[0], amount: rec.amount }]; }
       if (S.editId) { const t = store.updateTx(S.editId, rec); if (t) { if (t.type === 'tf') store.setFee(t.id, fee); markFresh([t]); } S.m = null; closeComposer(); refresh(); toast('Perubahan disimpan'); break; }
       const t = store.addTx(rec); markFresh([t]);
       if (m.type === 'tf' && fee > 0) { store.setFee(t.id, fee); if (mem == null) store.rememberFee(m.wallet, m.to, fee); }
@@ -4152,7 +4156,7 @@ export async function start() {
     parse: (text) => parseText(text, ctx()).map((p) => { if (p.type === 'tf') { p.note = tfNote(p); p.feeMem = store.routeFee(p.wallet, p.to); if (!(p.fee > 0) && p.feeMem) p.fee = p.feeMem; } return p; }),
     record: (items) => {
       const added = items.map((p) => {
-        const t = store.addTx({ date: p.date, type: p.type, cat: p.type === 'tf' ? null : p.cat, sub: p.type === 'tf' ? null : p.sub, amount: p.amount, wallet: p.wallet, to: p.type === 'tf' ? p.to : null, note: p.note, ...(p.split ? { split: p.split } : {}) });
+        const t = store.addTx({ date: p.date, type: p.type, cat: p.type === 'tf' ? null : p.cat, sub: p.type === 'tf' ? null : p.sub, amount: p.amount, wallet: p.wallet, to: p.type === 'tf' ? p.to : null, note: p.note, ...(p.split ? { split: p.split } : {}), ...(p.items && p.type !== 'tf' ? { items: p.items } : {}) });
         if (p.type === 'tf' && p.fee > 0) { store.setFee(t.id, p.fee); if (p.feeMem == null) store.rememberFee(p.wallet, p.to, p.fee); }
         return t;
       });
