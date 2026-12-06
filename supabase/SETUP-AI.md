@@ -85,6 +85,14 @@ perlu secret baru.
 2. Tempel seluruh isi `supabase/functions/dwit-ask/index.ts` → **Deploy**. Biarkan **Verify JWT** menyala.
 3. Di HP (cadangan online tersambung): buka Dwit, ketik kalimat yang tidak dipahami → **Tanya AI** → **Kirim ke AI**.
 
+Dua akun (Anda dan pasangan):
+- Cukup **dipasang sekali**: kedua akun ada di project Supabase yang sama, dan fungsi berlaku untuk seluruh project.
+- Kuncinya dipilih menurut email yang login, sama seperti baca struk: akun Anda memakai `GEMINI_API_KEY`
+  (`GEMINI_OWNER_EMAIL`), akun pasangan memakai kuncinya sendiri dari `GEMINI_KEYS`. Kuota harian masing-masing terpisah.
+- Pasangan perlu login ke cadangan online di HP-nya sendiri. Kalau emailnya belum ada di `GEMINI_KEYS`, Dwit di HP-nya
+  akan bilang "Akun ini belum punya kunci Gemini sendiri" (lihat `SETUP-PASANGAN.md`).
+- Coba dari kedua HP, masing-masing satu kalimat.
+
 Catatan:
 - Satu pertanyaan = satu permintaan Gemini (Flash Lite, kuota harian yang sama dengan baca struk).
 - Terjemahan bisa diingat ("Ingat untuk lain kali"), sehingga kalimat yang sama berikutnya dipahami tanpa AI. Daftarnya
