@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Laptop / landscape dashboard: a read-only recap built for presenting.
 // Shown automatically on wide screens; the phone app opens as a side panel for recording.
-import { CATS } from './model.ts';
+import { CATS, goneName } from './model.ts';
 import { balance, monthList, stats } from './stats.ts';
 import { addMonths, BLN, BULAN, dayLabel, daysIn, esc, monthName, pad, pct, rp, shortTxt, todayStr } from './format.ts';
 import * as store from './store.ts';
@@ -32,7 +32,7 @@ const MQ = window.matchMedia('(min-width: 1024px) and (min-height: 560px)');
 /* ---------- period maths ---------- */
 /** Admin fees in the period on screen, with the most expensive routes. */
 function feeCard(P) {
-  const f = feeSummary(TX(), P.key), W = (id) => store.data.wallets.find((w) => w.id === id)?.name || id;
+  const f = feeSummary(TX(), P.key), W = (id) => store.data.wallets.find((w) => w.id === id)?.name || goneName(id) || id;
   return `<div class="dk-card-h"><h3>Biaya & admin</h3><span class="dk-sub">${esc(P.label)}</span></div>
     <div class="dk-fee"><b class="m">${rp(f.total)}</b><small>${f.n} kali${f.fromTransfers ? ` · ${f.fromTransfers} dari transfer` : ''}</small></div>
     ${f.routes.length ? `<div class="dk-fee-routes">${f.routes.slice(0, 4).map((r) => `<div><span>${esc(W(r.from))} → ${esc(W(r.to))}</span><em class="m">${rp(r.total)}</em><small>${r.n}×</small></div>`).join('')}</div>` : ''}`;

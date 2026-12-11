@@ -1,11 +1,12 @@
 // Local storage on the device (IndexedDB via Dexie). The UI reads the in-memory `data`;
 // every change is written to memory first (instant UI) and then persisted.
 import Dexie, { type Table } from 'dexie';
-import { applyCatEdits, applyDict, BASE_CATS, CATS, DEFAULT_SETTINGS, DICT_NOW, feeSub, NEW_BASE_SUBS, routeKey, type CatEdit, type Settings, type Tx, type Wallet } from './model.ts';
+import { applyCatEdits, applyDict, BASE_CATS, CATS, DEFAULT_SETTINGS, DICT_NOW, feeSub, NEW_BASE_SUBS, routeKey, setGone, type CatEdit, type Settings, type Tx, type Wallet } from './model.ts';
 import type { Rule } from './recurring.ts';
 import { fixedMatch, learnKey } from './parser.ts';
 import type { Debt, Goal } from './plan.ts';
 import type { Asset } from './invest.ts';
+import { initFor, type WalletPlan } from './walletfix.ts';
 
 interface Learned { word: string; cat: string; sub: string }
 interface SettingRow { key: string; value: unknown }
@@ -78,6 +79,7 @@ export async function load(): Promise<void> {
   if (!s.some((x) => x.key === 'feeRoutes')) migrateFees();
   applyCatEdits(data.settings.catEdits);
   applyDict(data.settings.subMap, data.settings.kwOff);
+  setGone(data.settings.goneWallets);
   revision++;
 }
 
@@ -177,7 +179,7 @@ export function setFee(tfId: string, fee: number): void {
 }
 /* ---------- balance check ---------- */
 /** Note one wallet's check: the balance in the app, the real one, and how it ended. */
-export function logCheck(wallet: string, app: number, real: number, kind: 'same' | 'adj' | 'found'): void {
+export function logCheck(wallet: string, app: number, real: number, kind: 'same' | 'adj' | 'found' | 'fix'): void {
   const at = Date.now(), gap = real - app;
   data.settings.recon = { ...(data.settings.recon || {}), [wallet]: { at, real, gap: kind === 'adj' ? gap : 0 } };
   db.settings.put({ key: 'recon', value: data.settings.recon }).catch(fail);
@@ -224,6 +226,71 @@ export function deleteWallet(id: string): void {
   data.wallets = data.wallets.filter((w) => w.id !== id);
   db.wallets.delete(id).catch(fail);
   changed();
+}
+const WKEYS = ['goneWallets', 'recon', 'reconLog', 'feeRoutes'] as const;
+const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x ?? null));
+function putKeys(v: Partial<Settings>): void {
+  for (const k of WKEYS) if (k in v) { (data.settings as unknown as Record<string, unknown>)[k] = v[k]; db.settings.put({ key: k, value: v[k] }).catch(fail); }
+  setGone(data.settings.goneWallets);
+}
+/**
+ * The wallet's real balance, after a recording mistake: the opening balance shifts, no transaction is made. Noted in
+ * the balance check history. Returns how to take it back.
+ */
+export function setRealBalance(w: Wallet, app: number, real: number): () => void {
+  const old = data.wallets.find((x) => x.id === w.id), before = { recon: copy(data.settings.recon || {}), reconLog: copy(data.settings.reconLog || []) };
+  const init = old?.init ?? w.init, next = initFor(data.txs, old || w, real);
+  saveWallet({ ...w, init: next });
+  logCheck(w.id, app, real, 'fix');
+  return () => {
+    const now = data.wallets.find((x) => x.id === w.id);
+    if (now) saveWallet({ ...now, init: now.init - (next - init) });
+    putKeys(before); changed();
+  };
+}
+/** Carry out a plan from walletfix.ts (old adjustment rows taken away, or a wallet deleted). Returns how to take it all back. */
+export function applyWalletPlan(p: WalletPlan): () => void {
+  const now = Date.now(), dropSet = new Set(p.drop), ids = new Set([...p.drop, ...p.patch.map((x) => x.id)]);
+  const txs = copy(data.txs.filter((t) => ids.has(t.id))), gone = p.remove ? copy(data.wallets.find((w) => w.id === p.remove)!) : null;
+  const shift = Object.entries(p.inits).map(([id, init]) => [id, init - (data.wallets.find((w) => w.id === id)?.init || 0)] as const);
+  const rules = copy(data.rules.filter((r) => p.remove && (r.wallet === p.remove || r.to === p.remove)));
+  const debts = copy(data.debts.filter((d) => p.remove && d.wallet === p.remove)), assets = copy(data.assets.filter((a) => p.remove && a.payTo === p.remove));
+  const keys = copy(Object.fromEntries(WKEYS.map((k) => [k, data.settings[k]]))) as Partial<Settings>;
+
+  data.txs = data.txs.filter((t) => !dropSet.has(t.id));
+  const by = new Map(data.txs.map((t) => [t.id, t])), moved: Tx[] = [];
+  for (const x of p.patch) { const t = by.get(x.id); if (t) { Object.assign(t, x.set, { updatedAt: now }); if (t.feeOf === undefined) delete t.feeOf; moved.push(t); } }
+  db.tx.bulkDelete(p.drop).catch(fail); if (moved.length) db.tx.bulkPut(moved).catch(fail);
+  const bump = (list: readonly (readonly [string, number])[], k: 1 | -1) => { for (const [id, d] of list) { const w = data.wallets.find((x) => x.id === id); if (w) { w.init += k * d; db.wallets.put(w).catch(fail); } } };
+  bump(shift, 1);
+  if (gone) {
+    const id = gone.id, to = p.swap;
+    data.wallets = data.wallets.filter((w) => w.id !== id); db.wallets.delete(id).catch(fail);
+    // schedules go on with the wallet that takes over (a transfer that would go to itself is paused)
+    if (to) {
+      for (const r of data.rules) if (r.wallet === id || r.to === id) { if (r.wallet === id) r.wallet = to; if (r.to === id) r.to = to; if (r.type === 'tf' && r.wallet === r.to) r.active = false; db.rules.put(r).catch(fail); }
+      for (const a of data.assets) if (a.payTo === id) { a.payTo = to; db.assets.put(a).catch(fail); }
+    }
+    if (!p.keepName && to) for (const d of data.debts) if (d.wallet === id) { d.wallet = to; db.debts.put(d).catch(fail); }
+    const recon = { ...(data.settings.recon || {}) }; delete recon[id];
+    const routes = Object.fromEntries(Object.entries(data.settings.feeRoutes || {}).filter(([k]) => !k.split('>').includes(id)));
+    // the name stays known: kept transactions, debts and the check history still point at it
+    putKeys({ recon, feeRoutes: routes, goneWallets: { ...(data.settings.goneWallets || {}), [id]: { name: gone.name, color: gone.color } } });
+  }
+  changed();
+  return () => {
+    const back = new Set(txs.map((t) => t.id));
+    data.txs = [...data.txs.filter((t) => !back.has(t.id)), ...txs]; if (txs.length) db.tx.bulkPut(txs).catch(fail);
+    bump(shift, -1);
+    if (gone) {
+      if (!data.wallets.some((w) => w.id === gone.id)) data.wallets.push(gone);
+      db.wallets.put(gone).catch(fail);
+      const put = <T extends { id: string }>(list: T[], old: T[], table: Table<T, string>) => { for (const o of old) { const i = list.findIndex((x) => x.id === o.id); if (i >= 0) { list[i] = o; table.put(o).catch(fail); } } };
+      put(data.rules, rules, db.rules); put(data.debts, debts, db.debts); put(data.assets, assets, db.assets);
+      putKeys(keys);
+    }
+    changed();
+  };
 }
 export async function saveWallets(ws: Wallet[]): Promise<void> {
   data.wallets = ws;

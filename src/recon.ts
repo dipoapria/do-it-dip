@@ -57,7 +57,8 @@ export function streak(weeks: string[], now: Date): number {
   return n;
 }
 
-export interface ReconEntry { at: number; wallet: string; app: number; real: number; gap: number; kind: 'same' | 'adj' | 'found' }
+/** 'fix': a recording mistake put right in "Ubah dompet" by shifting the opening balance (no transaction). */
+export interface ReconEntry { at: number; wallet: string; app: number; real: number; gap: number; kind: 'same' | 'adj' | 'found' | 'fix' }
 /** Checks grouped by month (newest first) with the total gap that had to be adjusted. */
 export function logByMonth(log: ReconEntry[]): { mk: string; n: number; adjusted: number; items: ReconEntry[] }[] {
   const g = new Map<string, ReconEntry[]>();

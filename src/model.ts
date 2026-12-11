@@ -104,7 +104,9 @@ export interface Settings {
   feeRoutes: Record<string, number>;
   /** Balance check: the last check per wallet, every check made, the week skipped, the last full check, finished weeks. */
   recon: Record<string, { at: number; real: number; gap: number }>;
-  reconLog: { at: number; wallet: string; app: number; real: number; gap: number; kind: 'same' | 'adj' | 'found' }[];
+  reconLog: { at: number; wallet: string; app: number; real: number; gap: number; kind: 'same' | 'adj' | 'found' | 'fix' }[];
+  /** Deleted wallets whose transactions were kept: id → its name and colour. */
+  goneWallets: Record<string, { name: string; color: string }>;
   reconSkip: string;
   reconAll: number;
   reconWeeks: string[];
@@ -138,7 +140,7 @@ export interface Settings {
   dwAsked: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwTaught: [], dwPayday: 0, nwSnap: {}, dwNoTip: [], dwTipSeen: {}, dwCompact: false, dwPos: null, dwDeskPos: null, dwDeskW: 0, dwDeskOpen: false, dwInsOff: false, dwInsNo: {}, dwInsShown: {}, dwAsked: false };
+export const DEFAULT_SETTINGS: Settings = { name: '', onboarded: false, theme: 'system', lpLearned: false, pinHash: '', pinSalt: '', pinLen: 4, bioId: '', lockAfter: 60, cloudEmail: '', cloudLastSync: '', cloudDirty: false, budgets: {}, bookBudgets: {}, books: ['pribadi'], curBook: 'pribadi', receiptMode: 'ai', investTypes: ['saham', 'reksadana', 'obligasi', 'emas', 'deposito', 'kripto'], catEdits: {}, showBars: false, fixedKeys: [], subMap: {}, kwOff: [], histFrom: 0, feeRoutes: {}, recon: {}, reconLog: [], reconSkip: '', reconAll: 0, reconWeeks: [], partner: null, outbox: [], inboxDone: [], peekLearned: false, stockAI: {}, anlSimple: false, dwNick: '', dwTaught: [], dwPayday: 0, nwSnap: {}, dwNoTip: [], dwTipSeen: {}, dwCompact: false, dwPos: null, dwDeskPos: null, dwDeskW: 0, dwDeskOpen: false, goneWallets: {}, dwInsOff: false, dwInsNo: {}, dwInsShown: {}, dwAsked: false };
 
 import { DICT, DICT_INCOME } from './dict.ts';
 
@@ -284,6 +286,11 @@ export function kwBest(text: string, ...lists: [RegExp, string, string][][]): { 
 }
 
 /** Key of a transfer route for the remembered admin fee. */
+/** Names of deleted wallets that records still point at (settings.goneWallets), for every view that names a wallet. */
+let GONE: Record<string, { name: string; color: string }> = {};
+export const setGone = (g: Record<string, { name: string; color: string }> | undefined): void => { GONE = g || {}; };
+export const goneName = (id: string | null | undefined): string => (id && GONE[id] ? `${GONE[id].name} (dihapus)` : '');
+export const goneColor = (id: string): string => GONE[id]?.color || '';
 export const routeKey = (from: string, to: string): string => from + '>' + to;
 /** Which fee subcategory a transfer's admin fee goes to, by the kind of wallet receiving it. */
 export const feeSub = (toGroup: string | undefined): string => (toGroup === 'E-wallet' ? 'Biaya top up' : toGroup === 'Tunai' ? 'Tarik tunai' : 'Biaya transfer');

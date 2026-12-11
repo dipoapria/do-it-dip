@@ -95,6 +95,13 @@ Mencatat beberapa buah dari barang yang sama, atau beberapa barang berbeda, dala
 | J2 — form manual, ubah, daftar barang struk | permintaan | ✅ Form manual: baris *Jumlah − 1 +* (bisa diketik, 0,5 untuk kg/liter) dan satuan (buah, gelas, porsi, bungkus, kg, liter); kalau lebih dari 1 ada kotak *Harga satuan* / *Total* — papan angka mengisi yang dipilih, yang lain terhitung. *+ Tambah barang* membuat daftar baris (nama, − jumlah +, harga satuan), total otomatis, judul dari nama tempat ("Warteg · 2 barang") atau nama barangnya; tinggal satu baris → kembali ke form biasa. *Ubah* transaksi membuka jumlah/baris barangnya lagi. Daftar barang struk punya kolom jumlah (harga baris tetap); jumlah pecahan dan satuan dari struk ikut tersimpan |
 | J3 — kategori per barang untuk catatan "+" | permintaan | ✅ Kartu pratinjau kotak kalimat dan form manual (mode daftar) punya sakelar *Kategori per barang*: mati bawaan, dengan petunjuk "Barangnya beda kategori? Kategorikan tiap barang" kalau tebakan kategori barangnya beda. Saat nyala, barang dikelompokkan per kategori (ketuk chip untuk mengganti, bisa pilih beberapa sekaligus) dan disimpan seperti struk foto: satu baris "Indomaret · 3 barang" dengan ikon berlapis, terbuka di layar struk. Koreksi kategori per barang diingat untuk lain kali. Kartu catat Dwit memberi petunjuk yang sama dan mengarahkan ke *Ubah di form* |
 
+## Perbaikan salah catat di dompet
+
+| Fitur | Sumber | Status |
+|---|---|---|
+| Perbaiki saldo tanpa transaksi | permintaan | ✅ *Ubah dompet* → *Saldo sekarang*: ketik uang yang sebenarnya, saldo awal digeser di belakang layar; tidak ada transaksi baru, Rekap tidak berubah, jejaknya di riwayat Cocokkan saldo ("Koreksi catatan: … → …"). Tombol *Hapus N baris Selisih saldo* membersihkan baris lama dari Cocokkan saldo tanpa mengubah saldo |
+| Hapus dompet yang sudah dipakai | permintaan | ✅ Tiga cara: pindahkan transaksinya (saldo dompet tujuan tetap atau digabung), hapus dompetnya saja (catatan tetap, "ShopeePay (dihapus)"), atau hapus beserta transaksinya (saldo dompet lain tetap; transaksi utang/investasi dipertahankan). Jadwal berulang dan kupon wajib diberi dompet pengganti; ringkasan dampak dulu, lalu bisa diurungkan 10 detik |
+
 ## Keamanan & data
 
 | Fitur | Sumber | Status |

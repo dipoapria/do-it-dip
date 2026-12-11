@@ -2,7 +2,7 @@
 // which wallet the spending came from, transfers and top-ups, admin fees with the costliest route, and the balance
 // check (cocokkan saldo). Totals are the same as Beranda: the everyday wallets of the book; securities cash apart.
 // Pure: no storage or UI.
-import type { Tx, Wallet } from '../model.ts';
+import { goneName, type Tx, type Wallet } from '../model.ts';
 import { rs, rx } from './text.ts';
 import { addD, daysFrom, fmtDay, sayDay, type Span } from './when.ts';
 import type { Lex } from './lexicon.ts';
@@ -49,7 +49,7 @@ export function walletAnswer(r: Read, lex: Lex, kit: WalletKit): Answer {
   const q = r.q, today = kit.today, txs = lex.docs.map((d) => d.t); // balances count every book, as in the app
   const { day, rdn } = walletsOf(kit, q.book);
   const named = q.wallets.map((id) => kit.wallets.find((w) => w.id === id)).filter(Boolean) as Wallet[];
-  const name = (id: string) => kit.wallets.find((w) => w.id === id)?.name || (id.startsWith('debt:') ? 'utang' : id.startsWith('inv') ? 'investasi' : id);
+  const name = (id: string) => kit.wallets.find((w) => w.id === id)?.name || goneName(id) || (id.startsWith('debt:') ? 'utang' : id.startsWith('inv') ? 'investasi' : id);
   const sp = q.spans.filter((s) => s.unit !== 'wd' && s.unit !== 'all' && s.unit !== 'now')[0];
   const mode = q.wmode || 'balance';
   const how = [...kit.howBase];

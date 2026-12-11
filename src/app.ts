@@ -37,8 +37,9 @@ import { deskPeriod, deskShow, initDesk, render as renderDesk, showPhone, sync a
 import { dwitReset, dwitToggle, initDwit } from './dwit.ts';
 import { gridHTML, monthSums, pickerHTML, sumsHTML } from './calview.ts';
 import { addDays, addMonths, BLN, BULAN, dayLabel, daysIn, digitsOnly, esc, fmtN, HARI, HARI_P, longDate, monthName, pad, pct, rp, shortTxt, toD, todayStr } from './format.ts';
-import { BASE_CATS, BOOK_KW, BOOKS, CATS, catsFor, IN_CATS, WALLET_CATALOG, OUT_CATS, WALLET_COLORS, WALLET_ICON } from './model.ts';
+import { BASE_CATS, BOOK_KW, BOOKS, CATS, catsFor, goneColor, goneName, IN_CATS, WALLET_CATALOG, OUT_CATS, WALLET_COLORS, WALLET_ICON } from './model.ts';
 import { highlightHTML, learnKey, parseText } from './parser.ts';
+import { adjRows, cleanPlan, removeInfo, removePlan } from './walletfix.ts';
 import { qtyText } from './qtyparse.ts';
 import { fromRows, mEach, mFromTx, mSave, mTotal, qtyStr, readQtyIn, stepQty, toRows, UNITS as Q_UNITS } from './mitems.ts';
 import { balance, monthList, stats } from './stats.ts';
@@ -86,7 +87,7 @@ const OUTC = () => catsFor(BK(), false);
 const INC = () => catsFor(BK(), true);
 /** Hero number: total balance in Pribadi; this month's profit in Freelance/Usaha (their money often sits in shared wallets). */
 function heroVal() { if (isPersonal()) return totalBalance(); const st = stats(TX(), T().slice(0, 7)); return Math.abs(st.inc - st.out); }
-const GHOST = (id) => ({ id, name: 'Dompet terhapus', short: '?', group: 'Tunai', color: '#94A3B8', init: 0, order: 99, aliases: [], book: 'pribadi' });
+const GHOST = (id) => ({ id, name: goneName(id) || 'Dompet terhapus', short: '?', group: 'Tunai', color: goneColor(id) || '#94A3B8', init: 0, order: 99, aliases: [], book: 'pribadi' });
 const W = (id) => store.data.wallets.find((w) => w.id === id) || (isDebtWallet(id) ? debtPseudo(id) : isInvWallet(id) ? invPseudo(id) : GHOST(id));
 function invPseudo(id) { const a = store.data.assets.find((x) => 'inv:' + x.id === id); return { ...GHOST(id), name: a ? a.name : id === 'inv-open' ? 'Sudah dimiliki' : 'Aset (dihapus)', color: a ? ASSET_TYPES[a.type].c : '#94A3B8' }; }
 function debtPseudo(id) { const d = store.data.debts.find((x) => 'debt:' + x.id === id); return { ...GHOST(id), name: d ? (d.kind === 'utang' ? 'Pinjaman ' : 'Dipinjam ') + d.name : 'Utang (dihapus)', color: d ? DEBT_C[d.kind] : '#94A3B8' }; }
@@ -1338,11 +1339,11 @@ function burst(x, y) {
   for (let i = 0; i < 18; i++) { const b = document.createElement('span'); b.className = 'burst'; const a = Math.random() * Math.PI * 2, r = 60 + Math.random() * 110; b.style.cssText = `left:${x}px;top:${y}px;background:${cols[i % cols.length]};--x:${Math.cos(a) * r}px;--y:${Math.sin(a) * r - 30}px;border-radius:${i % 2 ? '50%' : '3px'};width:${6 + Math.random() * 6}px;height:${6 + Math.random() * 6}px`; ph.appendChild(b); setTimeout(() => b.remove(), 950); }
 }
 let toastT;
-function toast(msg, undo) {
+function toast(msg, undo, ms = undo ? 4500 : 2400) {
   const el = $('toast'); el.innerHTML = `<i data-lucide="sparkles"></i><span>${esc(msg)}</span>${undo ? '<button class="undo" id="undoBtn">Urungkan</button>' : ''}`; icons();
-  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), undo ? 4500 : 2400);
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms);
   if (undo) $('undoBtn').onclick = () => { el.classList.remove('show'); undo(); };
-  if (S.bNote) { clearTimeout(S.bNoteT); S.bNoteT = setTimeout(flushBudgetNote, undo ? 4700 : 2600); }
+  if (S.bNote) { clearTimeout(S.bNoteT); S.bNoteT = setTimeout(flushBudgetNote, ms + 200); }
 }
 
 /* ================= sheets ================= */
@@ -1448,19 +1449,64 @@ function sRename() {
 let WF = null;
 function sWalletForm(id) {
   const w = id ? W(id) : null;
-  WF = { book: w ? (w.book || 'pribadi') : BK(), id: w ? w.id : null, name: w ? w.name : '', group: w ? w.group : 'E-wallet', color: w ? w.color : WALLET_COLORS[store.data.wallets.length % WALLET_COLORS.length], no: w?.no || '', init: w ? String(w.init) : '' };
-  const used = id ? TX().filter((t) => t.wallet === id || t.to === id).length : 0;
+  WF = { book: w ? (w.book || 'pribadi') : BK(), id: w ? w.id : null, name: w ? w.name : '', group: w ? w.group : 'E-wallet', color: w ? w.color : WALLET_COLORS[store.data.wallets.length % WALLET_COLORS.length], no: w?.no || '', bal: w ? bal(w) : 0, typed: false };
+  const used = id ? ALLTX().filter((t) => t.wallet === id || t.to === id).length : 0, adj = id ? adjRows(ALLTX(), id) : [], adjSum = adj.reduce((s, t) => s + (t.type === 'in' ? t.amount : -t.amount), 0);
   openSheet(w ? 'Ubah dompet' : 'Tambah dompet', `
     <span class="lab">Nama</span><input class="field" id="wfName" maxlength="28" value="${esc(WF.name)}" placeholder="mis. BCA, OVO, Jenius" autocomplete="off">
     <span class="lab">Jenis</span><div class="seg" id="wfGroup" style="margin-bottom:12px"><span class="pill"></span>${['Bank', 'E-wallet', 'Tunai'].map((g) => `<button class="${WF.group === g ? 'on' : ''}" data-a="wfGroup" data-v="${g}">${g}</button>`).join('')}</div>
     ${isPersonal() && (!w || (w.book || 'pribadi') === 'pribadi') ? '' : `<span class="lab">Dipakai di</span><div class="seg" id="wfBook" style="margin-bottom:12px"><span class="pill"></span><button class="${WF.book === 'pribadi' ? 'on' : ''}" data-a="wfBook" data-v="pribadi">Semua buku</button><button class="${WF.book !== 'pribadi' ? 'on' : ''}" data-a="wfBook" data-v="${w && w.book !== 'pribadi' ? w.book : BK()}">Hanya ${BOOKS[w && w.book !== 'pribadi' ? w.book : BK()].n}</button></div>`}
     <span class="lab">Warna kartu</span><div class="swatches">${WALLET_COLORS.map((c) => `<button class="${WF.color === c ? 'on' : ''}" style="--c:${c}" data-a="wfColor" data-v="${c}" aria-label="Warna ${c}"></button>`).join('')}</div>
     <span class="lab">4 digit terakhir (opsional)</span><input class="field" id="wfNo" inputmode="numeric" maxlength="4" value="${esc(WF.no)}" placeholder="mis. 4821" autocomplete="off">
-    <span class="lab">Saldo awal</span><input class="field" id="wfInit" inputmode="numeric" value="${WF.init ? fmtN(Number(WF.init)) : ''}" placeholder="0" autocomplete="off">
-    <p class="form-note">Saldo awal adalah saldo sebelum transaksi pertama yang Anda catat di aplikasi ini.</p>
+    <span class="lab">Saldo sekarang</span><input class="field" id="wfReal" inputmode="numeric" value="${WF.bal ? (WF.bal < 0 ? '−' : '') + fmtN(WF.bal) : ''}" placeholder="0" autocomplete="off">
+    <p class="form-note" id="wfRealNote">${w ? 'Salah catat? Ketik uang yang benar-benar ada di dompet ini. Saldonya langsung diperbaiki tanpa menambah transaksi dan tanpa mengubah Rekap.' : 'Uang yang ada di dompet ini sekarang.'}</p>
+    ${adj.length ? `<button class="btn2 wd-clean" data-a="wfClean" data-id="${w.id}"><i data-lucide="scale"></i><span><b>Hapus ${adj.length} baris Selisih saldo</b><small>${sgn(adjSum)} · hilang dari transaksi dan Rekap, saldo tetap</small></span></button>` : ''}
     <button class="primary" data-a="wfSave"><i data-lucide="check"></i>Simpan dompet</button>
-    ${w ? (used ? `<p class="form-note" style="margin-top:12px">Dompet ini dipakai di ${used} transaksi, jadi tidak bisa dihapus.</p>` : `<button class="danger" data-a="wfDelete" data-id="${w.id}">Hapus dompet</button>`) : ''}`);
+    ${w ? `<button class="danger" data-a="wfDelete" data-id="${w.id}">Hapus dompet</button>${used ? `<p class="form-note" style="margin-top:6px">Dipakai di ${used} transaksi. Anda memilih dulu transaksinya dipindahkan, disimpan, atau ikut dihapus.</p>` : ''}` : ''}`);
   later(60, () => { placePill($('wfGroup')); placePill($('wfBook')); });
+}
+/** The balance typed in the form: digits, and a minus in front when the app's balance was below zero. */
+const wfNum = (v) => (/^\s*[-−]/.test(v) ? -1 : 1) * digitsOnly(v);
+/** While typing the real balance: what will happen, in one line. */
+function wfRealLive(el) {
+  const neg = /^\s*[-−]/.test(el.value), v = digitsOnly(el.value); el.value = (neg ? '−' : '') + (v ? fmtN(v) : ''); WF.typed = true;
+  const n = $('wfRealNote'); if (!n || !WF.id) return;
+  const gap = wfNum(el.value) - WF.bal;
+  n.innerHTML = gap ? `Saldo di aplikasi <b class="m">${rp(WF.bal)}</b> menjadi <b class="m">${rp(wfNum(el.value))}</b> (${sgn(gap)}). Tidak dicatat sebagai transaksi; jejaknya ada di riwayat Cocokkan saldo.` : 'Sama dengan saldo di aplikasi.';
+}
+/* ---------- deleting a wallet that has transactions: move them, keep them, or delete them too ---------- */
+let WD = null;
+/** Wallets that can take over from `w` (seen in every book `w` is seen in). */
+const wdOthers = (w) => store.data.wallets.filter((x) => x.id !== w.id && x.group !== 'Sekuritas' && (!x.book || x.book === 'pribadi' || x.book === w.book)).sort((a, b) => a.order - b.order);
+/** Schedules that use a wallet: recurring transactions, and coupons or interest paid into it. */
+const wdScheds = (id) => [...store.data.rules.filter((r) => r.wallet === id || r.to === id).map((r) => r.note), ...ASSETS().filter((a) => a.payTo === id).map((a) => a.name)];
+function wdReady() {
+  const n = removeInfo(ALLTX(), WD.id, WD.mode).total;
+  if (n && WD.mode === 'move') return !!WD.target && (WD.merge !== null || !bal(WD.id));
+  return !wdScheds(WD.id).length || !!WD.swap;
+}
+function sWalletDel(id, keep) {
+  if (!keep || !WD || WD.id !== id) WD = { id, mode: removeInfo(ALLTX(), id, 'keep').total ? 'move' : 'all', target: '', merge: null, swap: '' };
+  const w = W(id), b = bal(w), others = wdOthers(w), scheds = wdScheds(id), info = removeInfo(ALLTX(), id, WD.mode, WD.target), n = info.total, tg = WD.target ? W(WD.target) : null;
+  const chips = (k, sel) => `<div class="hscroll">${others.map((x) => `<button class="chip ${sel === x.id ? 'on' : ''}" data-a="wdSet" data-k="${k}" data-v="${x.id}"><i data-lucide="${WALLET_ICON[x.group]}"></i>${esc(x.name)}</button>`).join('')}</div>`;
+  const mode = (k, ic, t, sub) => `<button class="wd-mode ${WD.mode === k ? 'on' : ''}" data-a="wdSet" data-k="mode" data-v="${k}" role="radio" aria-checked="${WD.mode === k}"><i data-lucide="${ic}"></i><span><b>${t}</b><small>${sub}</small></span></button>`;
+  const li = [];
+  if (n && WD.mode === 'move') {
+    if (tg) {
+      li.push(`${n - info.between} transaksi pindah ke <b>${esc(tg.name)}</b>${info.between ? `; ${info.between} transfer antara keduanya dihapus` : ''}.`);
+      if (WD.merge !== null || !b) li.push(`Saldo ${esc(tg.name)} ${WD.merge && b ? `menjadi <b class="m">${rp(bal(tg) + b)}</b>` : `tetap <b class="m">${rp(bal(tg))}</b>`}.`);
+      if (scheds.length) li.push(`${scheds.length} jadwal ikut pindah ke ${esc(tg.name)}.`);
+    }
+  } else if (n && WD.mode === 'keep') li.push(`${n} transaksinya tetap ada di daftar dan Rekap, dengan nama “${esc(w.name)} (dihapus)”.`);
+  else if (n) { const gone = removePlan(ALLTX(), store.data.wallets, id, 'all').drop.length, fees = gone - (n - info.special); li.push(`${gone} transaksi dihapus${fees > 0 ? ` (termasuk ${fees} biaya admin dari dompet lain)` : ''}; Rekap bulan-bulan lalu ikut berubah.`, `Saldo dompet lain tidak berubah${info.transfers ? `, walau ${info.transfers} transfer dengannya ikut hilang` : ''}.`); if (info.special) li.push(`${info.special} transaksi utang/investasi tetap disimpan supaya sisa utang dan aset tidak berubah.`); }
+  if (b && !(n && WD.mode === 'move')) li.push(`Uang <b class="m">${rp(b)}</b> di dompet ini tidak lagi dihitung di total saldo.`);
+  sheetKey = 'wdel';
+  openSheet(`Hapus ${w.name}?`, `<p class="confirm-text" style="margin-top:0">Saldo di aplikasi ${money(b)}${n ? ` · dipakai di ${n} transaksi` : ' · belum ada transaksi'}.</p>
+    ${n ? `<div class="wd-modes" role="radiogroup" aria-label="Transaksi di dompet ini">${mode('move', 'arrow-left-right', 'Pindahkan transaksinya', 'Ke dompet lain. Cocok kalau dompetnya salah pilih atau dobel.')}${mode('keep', 'archive', 'Hapus dompetnya saja', 'Catatan lama tetap ada di daftar dan Rekap.')}${mode('all', 'trash-2', 'Hapus beserta transaksinya', 'Catatannya ikut hilang dari Rekap.')}</div>` : ''}
+    ${n && WD.mode === 'move' ? `<span class="lab">Pindah ke dompet</span>${chips('target', WD.target)}${tg && b ? `<span class="lab">Saldo ${esc(tg.name)} sesudahnya</span><div class="wd-two"><button class="${WD.merge === false ? 'on' : ''}" data-a="wdSet" data-k="merge" data-v="0"><small>Tetap</small><b class="m">${rp(bal(tg))}</b></button><button class="${WD.merge === true ? 'on' : ''}" data-a="wdSet" data-k="merge" data-v="1"><small>Digabung</small><b class="m">${rp(bal(tg) + b)}</b></button></div>` : ''}` : ''}
+    ${scheds.length && !(n && WD.mode === 'move') ? `<span class="lab">Dompet pengganti untuk ${scheds.length} jadwal</span>${chips('swap', WD.swap)}<p class="form-note" style="margin-top:-4px">${esc(scheds.slice(0, 3).join(', '))}${scheds.length > 3 ? `, +${scheds.length - 3} lainnya` : ''}</p>` : ''}
+    ${li.length ? `<ul class="wd-sum">${li.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+    <button class="danger wd-go" data-a="wdGo" ${wdReady() ? '' : 'disabled'}>Hapus dompet</button>
+    <p class="form-note" style="text-align:center">Bisa diurungkan selama 10 detik.</p>`);
 }
 
 /* ================= long-press peek ================= */
@@ -1611,6 +1657,7 @@ function sRuleForm(r, isNew, txId) {
 }
 function sRuleFromTx(id) {
   const t = TX().find((x) => x.id === id); if (!t) return;
+  if (goneName(t.wallet) || goneName(t.to)) { toast('Dompetnya sudah dihapus. Buat jadwal dari catatan di dompet lain.'); return; }
   const r = ruleFromTx(t, store.newRuleId(), 'month', Date.now());
   if (r.last < T()) r.last = T(); // never back-fill the months between an old transaction and today
   sRuleForm(r, true, t.id);
@@ -2386,7 +2433,7 @@ function rcAdjust() {
 }
 function sRcHistory() {
   const g = logByMonth(store.data.settings.reconLog || []);
-  const kind = (e) => e.kind === 'same' ? 'Cocok' : e.kind === 'found' ? 'Cocok setelah mencatat yang terlupa' : `Disesuaikan ${sgn(e.gap)}`;
+  const kind = (e) => e.kind === 'same' ? 'Cocok' : e.kind === 'found' ? 'Cocok setelah mencatat yang terlupa' : e.kind === 'fix' ? `Koreksi catatan: ${rp(e.app)} → ${rp(e.real)}` : `Disesuaikan ${sgn(e.gap)}`;
   sheetKey = 'rchist'; openSheet('Riwayat pencocokan', g.length ? g.map((m) => `<div class="sec-h"><h3>${monthName(m.mk)}</h3><small>${m.n}× · ${m.adjusted ? `selisih ${sgn(m.adjusted)}` : 'tanpa selisih'}</small></div>
     <div class="card rc-hist">${m.items.map((e) => `<div class="rc-hrow" style="--c:${W(e.wallet).color}"><i class="dot"></i><div><b>${esc(W(e.wallet).name)}</b><small>${esc(dayLabel(dateOf(e.at), T()))} · ${kind(e)}</small></div><em class="m">${rp(e.real)}</em></div>`).join('')}</div>`).join('')
     : '<div class="empty-card"><b>Belum ada pencocokan</b>Cocokkan saldo dompet dengan saldo di aplikasi bank & e-wallet. Hasilnya tercatat di sini.</div>');
@@ -2617,7 +2664,7 @@ let PF = null; // payment form
 function sDebt(id) {
   const d = store.data.debts.find((x) => x.id === id); if (!d) return;
   const left = debtLeft(d, TX()), paid = debtPaid(d, TX()), u = d.kind === 'utang', list = sorted(TX().filter((t) => t.debt === d.id));
-  PF = { id, wallet: PF?.id === id ? PF.wallet : d.wallet || defaults().bank };
+  PF = { id, wallet: PF?.id === id ? PF.wallet : ixHasW(d.wallet) ? d.wallet : defaults().bank };
   const sug = Math.min(d.monthly || left, left);
   sheetKey = 'debt:' + id;
   openSheet(debtLabel(d).replace(/^(Utang|Piutang) ke /, u ? 'Utang ke ' : 'Piutang: '), `<div class="det-top"><span class="ic" style="--c:${DEBT_C[d.kind]}"><i data-lucide="${u ? 'hand-coins' : 'handshake'}"></i></span>
@@ -3537,6 +3584,7 @@ function bindEvents() {
     const id = e.target.id;
     if (id === 'nl') { S.nl = e.target.value; S.nlPick = null; syncHL(); refreshPreview(); }
     if (id === 'rcReal') rcLiveUpdate();
+    if (id === 'wfReal') wfRealLive(e.target);
     if (id === 'mnote') S.m.note = e.target.value;
     // rows of several items: name and price per piece (no redraw while typing)
     if (id.startsWith('mr-') && S.m?.rows) {
@@ -3564,7 +3612,7 @@ function bindEvents() {
     if (id.startsWith('bf-')) { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; BF[id.slice(3)] = Number(v) || 0; $('bfTotal').innerHTML = bfTotal(); }
     if (id === 'rfAmt' || id === 'dueAmt') { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; if (id === 'rfAmt') RF.r.amount = Number(v) || 0; }
     if (id === 'stDate' && e.target.value) S.struk.form.date = e.target.value > T() ? T() : e.target.value;
-    if (id.startsWith('obw-') || id === 'wfInit') { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; if (id.startsWith('obw-')) S.ob.wallets[Number(id.slice(4))].init = String(v); }
+    if (id.startsWith('obw-')) { const v = digitsOnly(e.target.value); e.target.value = v ? fmtN(v) : ''; if (id.startsWith('obw-')) S.ob.wallets[Number(id.slice(4))].init = String(v); }
   });
   document.addEventListener('scroll', (e) => { if (e.target.id === 'nl') syncHL(); }, true);
   // shared bill: the shares follow a corrected receipt total once the field is left
@@ -3704,14 +3752,29 @@ function onClick(e) {
     case 'wfColor': WF.color = d.v; document.querySelectorAll('.swatches button').forEach((b) => b.classList.toggle('on', b.dataset.v === d.v)); break;
     case 'wfSave': {
       const name = $('wfName').value.trim(); if (!name) { toast('Isi nama dompet dulu'); $('wfName').focus(); break; }
-      const no = $('wfNo').value.replace(/\D/g, '').slice(-4), init = digitsOnly($('wfInit').value), old = WF.id ? W(WF.id) : null;
+      const no = $('wfNo').value.replace(/\D/g, '').slice(-4), real = wfNum($('wfReal').value), old = WF.id ? W(WF.id) : null;
+      const init = old ? old.init : real, app2 = old ? bal(old) : 0, fix = old && WF.typed && real !== app2;
       const words = name.toLowerCase();
       const w = { id: WF.id || store.newWalletId(), name, short: (old && old.name === name ? old.short : name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'W'), group: WF.group, color: WF.color, no: WF.group === 'Bank' && no ? no : undefined, init, order: old ? old.order : Math.max(-1, ...store.data.wallets.map((x) => x.order)) + 1, aliases: Array.from(new Set([...(old && old.name === name ? old.aliases : []), words])), book: WF.book || 'pribadi' };
+      // a recording mistake put right: the opening balance shifts, no transaction is made
+      if (fix) { const undo = store.setRealBalance(w, app2, real); closeSheet(); S.wsel = null; refresh(); toast(`Saldo ${name} jadi ${rp(real)}`, () => { undo(); refresh(); }, 10000); break; }
       store.saveWallet(w); closeSheet(); S.wsel = null; refresh(); toast(old ? 'Dompet diperbarui' : `${name} ditambahkan`); break;
     }
+    case 'wfClean': {
+      const w = W(d.id), n = adjRows(ALLTX(), d.id).length; if (!n) break;
+      const undo = store.applyWalletPlan(cleanPlan(ALLTX(), w)); closeSheet(); refresh();
+      toast(`${n} baris Selisih saldo dihapus`, () => { undo(); refresh(); }, 10000); break;
+    }
     case 'wfDelete': {
-      if (WL().length <= 1) { toast('Minimal harus ada satu dompet'); break; }
-      const id = d.id; sConfirm('Hapus dompet?', `${esc(W(id).name)} akan dihapus dari daftar dompet.`, 'Hapus', () => { store.deleteWallet(id); S.wsel = null; refresh(); toast('Dompet dihapus'); }); break;
+      if (!wdOthers(W(d.id)).length || WL().length <= 1) { toast('Minimal harus ada satu dompet'); break; }
+      sWalletDel(d.id); break;
+    }
+    case 'wdSet': { if (d.k === 'merge') WD.merge = d.v === '1'; else { if (d.k === 'target' && WD.target !== d.v) WD.merge = null; WD[d.k] = d.v; } sWalletDel(WD.id, true); break; }
+    case 'wdGo': {
+      if (!WD || !wdReady()) break;
+      const w = W(WD.id), undo = store.applyWalletPlan(removePlan(ALLTX(), store.data.wallets, WD.id, WD.mode, { target: WD.target, merge: !!WD.merge, swap: WD.swap }));
+      WD = null; closeSheet(); S.wsel = null; S.m = null; refresh();
+      toast(`${w.name} dihapus`, () => { undo(); S.wsel = null; refresh(); }, 10000); break;
     }
     case 'theme': setTheme(d.t, el); break;
     case 'receiptMode': store.setSetting('receiptMode', d.v); { const sc = PANELS[3].scrollTop; renderPanel(3); icons(); PANELS[3].scrollTop = sc; later(30, () => placePill($('rcSeg'))); } break;
@@ -3728,6 +3791,7 @@ function onClick(e) {
       const t = TX().find((x) => x.id === d.id); closeSheet(); if (!t) break;
       if (t.debt) { toast('Catat pembayaran lewat catatan utang di Dompet'); break; }
       if (t.inv) { toast('Catat beli/jual lewat aset investasi di Dompet'); break; }
+      if (goneName(t.wallet) || goneName(t.to)) { toast('Dompetnya sudah dihapus. Catat baru dengan dompet lain.'); break; }
       const n = store.addTx({ date: T(), type: t.type, cat: t.cat, sub: t.sub, amount: t.amount, wallet: t.wallet, to: t.to, note: t.note }); markFresh([n]);
       if (t.type === 'tf' && store.feeOf(t.id)) store.setFee(n.id, store.feeOf(t.id));
       refresh(); toast(`Diduplikat: ${rp(t.amount)} · hari ini`); break;

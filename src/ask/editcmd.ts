@@ -5,7 +5,7 @@
 // [Hapus], with Urungkan. A receipt split by category is deleted whole and edited on its own screen; a debt's opening
 // loan and an investment buy or sell are changed on their own screens. Pure.
 import type { Tx, Wallet } from '../model.ts';
-import { CATS } from '../model.ts';
+import { CATS, goneName } from '../model.ts';
 import { learnKey } from '../parser.ts';
 import type { Asset } from '../invest.ts';
 import type { Debt } from '../plan.ts';
@@ -107,7 +107,7 @@ export function editCmdAnswer(r: Read, lex: Lex, kit: EditKit): Answer {
   if (e.all) return { kind: 'chat', text: 'Biar aman, aku hapus satu per satu ya. Sebut yang mana, misalnya “hapus bakso tadi” atau “hapus yang barusan”.' };
   const all = lex.docs.map((d) => d.t);
   const ws = kit.wallets.filter((w) => !w.book || w.book === 'pribadi' || w.book === book), day = ws.filter((w) => w.group !== 'Sekuritas');
-  const wName = (id: string | null) => kit.wallets.find((w) => w.id === id)?.name || id || '?';
+  const wName = (id: string | null) => kit.wallets.find((w) => w.id === id)?.name || goneName(id) || id || '?';
   const partsOf = (t: Tx) => (t.rcpt ? all.filter((x) => x.rcpt === t.rcpt) : [t]);
   const title = (t: Tx) => (t.rcpt && partsOf(t).length > 1 ? t.rcptName || 'Struk' : t.note || (t.type === 'tf' ? 'Transfer' : CATS[t.cat || '']?.n || 'Transaksi'));
   const total = (t: Tx) => partsOf(t).reduce((s, x) => s + x.amount, 0);
