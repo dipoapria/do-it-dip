@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Laptop / landscape dashboard: a read-only recap built for presenting.
 // Shown automatically on wide screens; the phone app opens as a side panel for recording.
-import { CATS, goneName } from './model.ts';
+import { CATS, goneColor, goneName } from './model.ts';
 import { balance, monthList, stats } from './stats.ts';
 import { addMonths, BLN, BULAN, dayLabel, daysIn, esc, monthName, pad, pct, rp, shortTxt, todayStr } from './format.ts';
 import * as store from './store.ts';
@@ -11,13 +11,14 @@ import { BOOKS } from './model.ts';
 import { gridHTML, monthSums, pickerHTML, sumsHTML } from './calview.ts';
 import { longDate } from './format.ts';
 import { feeSummary, foldFees } from './fees.ts';
+import { flowCat, flowList, incomeMonths, moves, partsBy, share, total as sumOf } from './flow.ts';
 import { foldReceipts } from './itemcats.ts';
 import { reconDue } from './recon.ts';
 
 type Api = { icons: () => void; onPhoneShown: () => void; exportExcel: (p: { from: string; to: string; label: string; file: string }) => void; recon: () => void; dwit?: () => void };
 let api: Api;
 let root: HTMLElement | null = null;
-const D = { mode: 'month', mk: null, year: null, cat: null, slide: 0, presenting: false, day: null, calPick: false, calY: 0 };
+const D = { mode: 'month', mk: null, year: null, cat: null, slide: 0, presenting: false, day: null, dayF: null, calPick: false, calY: 0, flow: 'out', sort: 'new' };
 const $ = (id) => document.getElementById(id);
 const T = () => todayStr();
 const TX = () => store.bookTxs();
@@ -57,13 +58,14 @@ function deltaChip(cur, prev, upIsGood, label) {
 function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
 
 /* ---------- sections (each also used as a presentation slide) ---------- */
-function kpis(P, cur, prev) {
+function kpis(P, cur, prev, big) {
+  const box = (v, body) => (big ? `<div class="dk-kpi">${body}</div>` : `<button class="dk-kpi${D.flow === v ? ' on ' + v : ''}" data-a="dkFlow" data-v="${v}" data-go="1" aria-pressed="${D.flow === v}">${body}</button>`);
   const total = WL().reduce((s, w) => s + balance(ALL(), w), 0), left = cur.inc - cur.out, rate = cur.inc ? left / cur.inc : 0;
   const cmp = P.cur ? `${P.prevLabel}, periode sama` : P.prevLabel;
   return `<div class="dk-kpis">
     <div class="dk-kpi hero"><small>Total saldo saat ini</small><b class="m">${rp(total)}</b><span class="dk-sub">di ${WL().length} dompet</span></div>
-    <div class="dk-kpi"><small><i class="dot" style="--c:var(--in)"></i>Pemasukan ${esc(P.short)}</small><b class="m in" data-count="${cur.inc}">${rp(cur.inc)}</b>${deltaChip(cur.inc, prev.inc, true, cmp)}</div>
-    <div class="dk-kpi"><small><i class="dot" style="--c:var(--out)"></i>Pengeluaran ${esc(P.short)}</small><b class="m out" data-count="${cur.out}">${rp(cur.out)}</b>${deltaChip(cur.out, prev.out, false, cmp)}</div>
+    ${box('in', `<small><i class="dot" style="--c:var(--in)"></i>Pemasukan ${esc(P.short)}</small><b class="m in" data-count="${cur.inc}">${rp(cur.inc)}</b>${deltaChip(cur.inc, prev.inc, true, cmp)}`)}
+    ${box('out', `<small><i class="dot" style="--c:var(--out)"></i>Pengeluaran ${esc(P.short)}</small><b class="m out" data-count="${cur.out}">${rp(cur.out)}</b>${deltaChip(cur.out, prev.out, false, cmp)}`)}
     <div class="dk-kpi"><small><i class="dot" style="--c:var(--brand)"></i>Sisa ${esc(P.short)}</small><b class="m" data-count="${Math.abs(left)}" data-pre="${left < 0 ? '−' : ''}">${rp(left)}</b>
       <span class="dk-sub">${cur.inc ? `Rasio tabungan <strong>${pct(rate)}</strong> · patokan 20%` : 'Belum ada pemasukan'}</span><div class="dk-meter"><i style="width:${Math.max(0, Math.min(100, rate * 100))}%;--c:${rate >= 0.2 ? 'var(--in)' : rate >= 0.1 ? '#F0A010' : 'var(--out)'}"></i><b style="left:20%"></b></div></div>
   </div>`;
@@ -96,21 +98,24 @@ function cashflow(P, cur, big) {
 }
 function composition(P, cur, prev, big) {
   if (D.cat && !big) return categoryDetail(P, cur, prev);
-  const parts = Object.entries(cur.byCat).map(([k, v]) => ({ k, v })).sort((a, b) => b.v - a.v);
-  if (!parts.length) return `<div class="dk-card-h"><h3>Ke mana uang pergi?</h3></div><div class="dk-empty">Belum ada pengeluaran di ${esc(P.label)}.</div>`;
+  const isIn = !big && D.flow === 'in', tot = isIn ? cur.inc : cur.out, title = isIn ? 'Dari mana uang datang?' : 'Ke mana uang pergi?', word = isIn ? 'sumber' : 'kategori';
+  const tabs = big ? '' : `<div class="dk-seg dk-flow">${[['out', 'Keluar'], ['in', 'Masuk']].map(([v, l]) => `<button class="${D.flow === v ? 'on' : ''}" data-a="dkFlow" data-v="${v}" aria-pressed="${D.flow === v}">${l}</button>`).join('')}</div>`;
+  const parts = isIn ? partsBy(flowList(TX(), 'in', P.key), flowCat) : Object.entries(cur.byCat).map(([k, v]) => ({ k, v })).sort((a, b) => b.v - a.v);
+  if (!parts.length) return `<div class="dk-card-h"><h3>${title}</h3></div>${tabs}<div class="dk-empty">Belum ada ${isIn ? 'pemasukan' : 'pengeluaran'} di ${esc(P.label)}.</div>`;
   const size = big ? 340 : 230, Rr = big ? 132 : 88, sw = big ? 46 : 32, c = size / 2, C = 2 * Math.PI * Rr; let off = 0;
-  const segs = parts.map((p, i) => { const len = Math.max((p.v / cur.out) * C - 3, 0.5); const s = `<circle class="dseg" data-a="dkCat" data-cat="${p.k}" data-len="${len.toFixed(2)}" data-c="${C.toFixed(2)}" style="--i:${i}" r="${Rr}" cx="${c}" cy="${c}" fill="none" stroke="${CATS[p.k].c}" stroke-width="${sw}" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 ${c} ${c})"><title>${CATS[p.k].n}: ${rp(p.v)}</title></circle>`; off += (p.v / cur.out) * C; return s; }).join('');
-  return `<div class="dk-card-h"><h3>Ke mana uang pergi?</h3>${big ? '' : '<small>klik kategori untuk detail</small>'}</div>
-  <div class="dk-comp ${big ? 'lg' : ''}"><div class="dk-donut" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle r="${Rr}" cx="${c}" cy="${c}" fill="none" stroke="var(--surface-2)" stroke-width="${sw}"/>${segs}</svg><div class="dk-donut-c"><small>Total keluar</small><b class="m">${shortTxt(cur.out)}</b><small>${parts.length} kategori</small></div></div>
-  <div class="dk-legend">${parts.slice(0, big ? 9 : 7).map((p) => `<button data-a="dkCat" data-cat="${p.k}" style="--c:${CATS[p.k].c}"><i></i><span>${CATS[p.k].n}</span><em class="m">${shortTxt(p.v)}</em><strong>${pct(p.v / cur.out)}</strong></button>`).join('')}${parts.length > (big ? 9 : 7) ? `<div class="dk-more">+${parts.length - (big ? 9 : 7)} kategori lain</div>` : ''}</div></div>`;
+  const segs = parts.map((p, i) => { const len = Math.max((p.v / tot) * C - 3, 0.5); const s = `<circle class="dseg" data-a="dkCat" data-cat="${p.k}" data-len="${len.toFixed(2)}" data-c="${C.toFixed(2)}" style="--i:${i}" r="${Rr}" cx="${c}" cy="${c}" fill="none" stroke="${CATS[p.k].c}" stroke-width="${sw}" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 ${c} ${c})"><title>${CATS[p.k].n}: ${rp(p.v)}</title></circle>`; off += (p.v / tot) * C; return s; }).join('');
+  return `<div class="dk-card-h"><h3>${title}</h3>${big ? '' : `<small>klik ${word} untuk detail</small>`}</div>${tabs}
+  <div class="dk-comp ${big ? 'lg' : ''}"><div class="dk-donut" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle r="${Rr}" cx="${c}" cy="${c}" fill="none" stroke="var(--surface-2)" stroke-width="${sw}"/>${segs}</svg><div class="dk-donut-c"><small>Total ${isIn ? 'masuk' : 'keluar'}</small><b class="m">${shortTxt(tot)}</b><small>${parts.length} ${word}</small></div></div>
+  <div class="dk-legend">${parts.slice(0, big ? 9 : 7).map((p) => `<button data-a="dkCat" data-cat="${p.k}" style="--c:${CATS[p.k].c}"><i></i><span>${CATS[p.k].n}</span><em class="m">${shortTxt(p.v)}</em><strong>${esc(share(p.v, tot))}</strong></button>`).join('')}${parts.length > (big ? 9 : 7) ? `<div class="dk-more">+${parts.length - (big ? 9 : 7)} ${word} lain</div>` : ''}</div></div>`;
 }
 function categoryDetail(P, cur, prev) {
-  const k = D.cat, c = CATS[k], tot = cur.byCat[k] || 0, pv = prev.byCat[k] || 0;
-  const subs = c.subs.map((s) => ({ s, v: cur.bySub[k + '|' + s] || 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v), mx = Math.max(...subs.map((x) => x.v), 1);
-  const list = TX().filter((t) => t.type === 'out' && t.cat === k && t.date.startsWith(P.key)).sort((a, b) => b.amount - a.amount).slice(0, 5);
-  return `<div class="dk-card-h"><button class="dk-back" data-a="dkCat" data-cat=""><i data-lucide="chevron-left"></i>Semua kategori</button></div>
-  <div class="dk-cat-h" style="--c:${c.c}"><span class="dk-ic"><i data-lucide="${c.i}"></i></span><div><h3>${c.n}</h3><span class="dk-sub">${cur.out ? pct(tot / cur.out) : '0%'} dari pengeluaran ${esc(P.label)}</span></div></div>
-  <div class="dk-cat-total m">${rp(tot)}</div>${deltaChip(tot, pv, false, P.cur ? `${P.prevLabel}, periode sama` : P.prevLabel)}
+  const k = D.cat, c = CATS[k], isIn = D.flow === 'in', base = isIn ? cur.inc : cur.out;
+  const inCat = (t) => (isIn ? flowCat(t) === k : t.cat === k), all = flowList(TX(), D.flow, P.key).filter(inCat), tot = sumOf(all), pv = sumOf(flowList(TX(), D.flow, P.prevKey, P.until || '').filter(inCat));
+  const subs = isIn ? partsBy(all.filter((t) => t.sub), (t) => t.sub).map((p) => ({ s: p.k, v: p.v })) : c.subs.map((s) => ({ s, v: cur.bySub[k + '|' + s] || 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v), mx = Math.max(...subs.map((x) => x.v), 1);
+  const list = all.slice().sort((a, b) => b.amount - a.amount).slice(0, 5);
+  return `<div class="dk-card-h"><button class="dk-back" data-a="dkCat" data-cat=""><i data-lucide="chevron-left"></i>Semua ${isIn ? 'sumber' : 'kategori'}</button></div>
+  <div class="dk-cat-h" style="--c:${c.c}"><span class="dk-ic"><i data-lucide="${c.i}"></i></span><div><h3>${c.n}</h3><span class="dk-sub">${base ? pct(tot / base) : '0%'} dari ${isIn ? 'pemasukan' : 'pengeluaran'} ${esc(P.label)}</span></div></div>
+  <div class="dk-cat-total m">${rp(tot)}</div>${deltaChip(tot, pv, isIn, P.cur ? `${P.prevLabel}, periode sama` : P.prevLabel)}
   <div class="dk-subs">${subs.map((x, i) => `<div class="dk-subrow" style="--c:${c.c};--i:${i}"><div><span>${esc(x.s)}</span><em class="m">${rp(x.v)}</em></div><div class="trk"><i style="width:${(x.v / mx) * 100}%"></i></div></div>`).join('')}</div>
   <div class="dk-mini-h">Transaksi terbesar</div>${list.map((t) => `<div class="dk-row"><span>${dayLabel(t.date, T())}</span><b>${esc(t.note)}</b><em class="m">${rp(t.amount)}</em></div>`).join('')}`;
 }
@@ -142,6 +147,45 @@ function notes(P, cur, prev) {
   return `<div class="dk-card-h"><h3>Catatan perencana keuangan</h3></div>
   ${out.length ? `<div class="dk-notes">${out.map((x, i) => `<div class="dk-note" style="--c:${x.c};--i:${i}"><span class="dk-ic sm"><i data-lucide="${x.i}"></i></span><div><b>${x.t}</b><p>${x.d}</p>${x.prog != null ? `<div class="trk"><i style="width:${x.prog * 100}%"></i></div>` : ''}</div></div>`).join('')}</div>` : '<div class="dk-empty">Catatan muncul setelah ada pemasukan dan pengeluaran.</div>'}`;
 }
+/* ---------- money in, transfers, and the full list ---------- */
+const wName = (id) => store.data.wallets.find((w) => w.id === id)?.name || goneName(id) || id;
+const wColor = (id) => store.data.wallets.find((w) => w.id === id)?.color || goneColor(id) || '#94A3B8';
+const isBroker = (id) => store.data.wallets.find((w) => w.id === id)?.group === 'Sekuritas';
+function incomeTrend(P) {
+  const first = monthList(TX(), T())[0], year = D.mode === 'year';
+  const ms = year ? incomeMonths(TX(), `${P.key}-12`, 12, `${P.key}-01`) : incomeMonths(TX(), P.key, 6, first);
+  const Wd = 900, H = 270, base = H - 34, top = 26, max = Math.max(...ms.map((x) => x.v), 1), gw = Wd / ms.length, bw = Math.min(gw * 0.5, 84);
+  return `<div class="dk-card-h"><h3>Pemasukan per bulan</h3><small>${year ? esc(P.label) : `${ms.length} bulan terakhir`}</small></div>
+  <div class="dk-chart"><svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Pemasukan per bulan"><line class="dgrid" x1="0" x2="${Wd}" y1="${base}" y2="${base}"/>${ms.map((x, i) => { const c = i * gw + gw / 2, h = x.v ? Math.max(3, (x.v / max) * (base - top)) : 0; return `<rect class="dbar b-in" style="--i:${i * 2};opacity:${year || x.mk === P.key ? 1 : 0.5}" x="${(c - bw / 2).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="7"><title>${monthName(x.mk)}: ${rp(x.v)}</title></rect>${x.v ? `<text x="${c.toFixed(1)}" y="${(base - h - 8).toFixed(1)}" text-anchor="middle">${shortTxt(x.v)}</text>` : ''}<text x="${c.toFixed(1)}" y="${H - 10}" text-anchor="middle">${BLN[Number(x.mk.slice(5)) - 1]}</text>`; }).join('')}</svg></div>`;
+}
+function incomeWallets(P, cur) {
+  const ws = partsBy(flowList(TX(), 'in', P.key), (t) => t.wallet);
+  return `<div class="dk-card-h"><h3>Masuk ke dompet mana?</h3></div>${ws.length ? `<div class="dk-subs" style="margin-top:0">${ws.map((w, i) => `<div class="dk-subrow" style="--c:${wColor(w.k)};--i:${i}"><div><span>${esc(wName(w.k))}</span><em class="m">${rp(w.v)} · ${esc(share(w.v, cur.inc))}</em></div><div class="trk"><i style="width:${(w.v / ws[0].v) * 100}%"></i></div></div>`).join('')}</div>` : '<div class="dk-empty">Belum ada pemasukan.</div>'}`;
+}
+function incomeUsed(P, cur) {
+  const left = cur.inc - cur.out;
+  return `<div class="dk-card-h"><h3>Sudah terpakai berapa?</h3></div>${cur.inc ? `<p class="fw-used">${left >= 0 ? `Dari ${money(cur.inc)} yang masuk, <b>${money(cur.out)} (${pct(cur.out / cur.inc)})</b> sudah keluar. Sisa <b class="up">${money(left)}</b>.` : `Yang keluar <b>${money(cur.out)}</b>, lebih besar <b class="down">${money(-left)}</b> daripada yang masuk.`}</p><div class="trk fw-trk" style="--c:${left >= 0 ? 'var(--in)' : 'var(--out)'}"><i style="width:${Math.min(100, (cur.out / cur.inc) * 100)}%"></i></div>` : '<div class="dk-empty">Belum ada pemasukan.</div>'}`;
+}
+function movesCard(P, m) {
+  return `<div class="dk-card-h"><h3>Transfer & top up</h3><span class="dk-sub">${esc(P.label)}</span></div>
+    <div class="dk-fee"><b class="m">${rp(m.total)}</b><small>${m.n} kali${m.fee ? ` · biaya admin ${money(m.fee)}` : ''} · tidak mengubah total masuk dan keluar</small></div>
+    <div class="dk-fee-routes dk-mv">${m.routes.map((r) => `<div><span>${esc(wName(r.from))} → ${esc(wName(r.to))}</span><em class="m">${rp(r.v)}</em><small>${r.n}×</small></div>`).join('')}</div>`;
+}
+/** One transaction row; `o.fees`: the list the row's admin fee is looked up in, `o.date`: show the date. */
+function rowHTML(t, o = {}) {
+  const when = o.date ? `${dayLabel(t.date, T())} · ` : '';
+  if (t.parts) return `<div class="dk-dd-row"><span class="ic" style="--c:${CATS[t.parts[0].cat]?.c || '#94A3B8'}"><i data-lucide="receipt"></i></span><div><b>${esc(t.rcptName || 'Struk')}</b><small>${when}${t.parts.length} kategori · ${esc(t.parts.map((x) => CATS[x.cat]?.n || x.cat).join(', '))}</small></div><em class="m out">−${rp(sumOf(t.parts))}</em></div>`;
+  const c = t.type === 'tf' ? { n: 'Transfer', c: '#94A3B8', i: 'arrow-left-right' } : CATS[t.cat] || CATS.lain, fee = t.type === 'tf' ? o.fees?.find((x) => x.feeOf === t.id) : null;
+  const sign = t.type === 'in' ? '+' : t.type === 'out' ? '−' : '';
+  return `<div class="dk-dd-row"><span class="ic" style="--c:${c.c}"><i data-lucide="${c.i}"></i></span><div><b>${t.fixed ? '<i data-lucide="lock" class="fx-ic"></i>' : ''}${esc(t.note)}</b><small>${when}${esc(t.type === 'tf' ? 'Transfer' : `${c.n} · ${t.sub}`)}${o.date ? ` · ${esc(wName(t.wallet))}` : ''}${fee ? ` · + admin ${rp(fee.amount)}` : ''}</small></div><em class="m ${t.type}">${sign}${rp(t.amount)}</em></div>`;
+}
+/** Every transaction behind the Pemasukan or Pengeluaran of the period. */
+function allCard(P) {
+  const isIn = D.flow === 'in', list = flowList(TX(), D.flow, P.key), amt = (t) => (t.parts ? sumOf(t.parts) : t.amount);
+  const rows = foldReceipts(list.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt))); if (D.sort === 'big') rows.sort((a, b) => amt(b) - amt(a));
+  return `<div class="dk-card-h"><h3>Semua transaksi ${isIn ? 'masuk' : 'keluar'} <small>${list.length} · ${esc(P.label)}</small></h3>${list.length > 1 ? `<span class="fw-sort">${[['new', 'Terbaru'], ['big', 'Terbesar']].map(([k, l]) => `<button class="${D.sort === k ? 'on' : ''}" data-a="dkSort" data-v="${k}">${l}</button>`).join('')}</span>` : ''}</div>
+    ${rows.length ? `<div class="dk-dd-list dk-all">${rows.map((t) => rowHTML(t, { date: true })).join('')}</div>` : `<div class="dk-empty">Belum ada ${isIn ? 'pemasukan' : 'pengeluaran'}.</div>`}`;
+}
 /* ---------- calendar + the chosen day ---------- */
 function deskDay(mk) {
   if (D.day && D.day.startsWith(mk)) return D.day;
@@ -154,23 +198,20 @@ function calendarCard(mk) {
   const rules = store.data.rules.filter((r) => (r.book || 'pribadi') === store.curBook());
   return `<div class="dk-card-h"><h3>Kalender ${esc(monthName(mk))}</h3>
       <div class="dk-cal-ctl"><button class="dk-btn" data-a="dkCalPick"><i data-lucide="calendar"></i>${D.calPick ? 'Tutup pilihan bulan' : 'Pilih bulan'}</button><button class="dk-btn" data-a="dkCalToday">Hari ini</button></div></div>
-    ${sumsHTML(monthSums(TX(), mk))}
+    ${sumsHTML(monthSums(TX(), mk), { act: 'dkFlowAll', k: mk })}
     ${D.calPick ? pickerHTML({ mk, year: D.calY, first, last, actYear: 'dkCalYear', actMonth: 'dkCalMonth' }) : gridHTML({ mk, sel: deskDay(mk), today: T(), txs: TX(), rules, act: 'dkCalDay' })}`;
 }
 function dayPanel(mk) {
   const d = deskDay(mk), list = TX().filter((t) => t.date === d).sort((a, b) => b.createdAt - a.createdAt);
   const inc = list.filter((t) => t.type === 'in').reduce((s, t) => s + t.amount, 0), out = list.filter((t) => t.type === 'out').reduce((s, t) => s + t.amount, 0);
   const fx = list.filter((t) => t.type === 'out' && t.fixed).reduce((s, t) => s + t.amount, 0);
-  const row = (t) => {
-    if (t.parts) return `<div class="dk-dd-row"><span class="ic" style="--c:${CATS[t.parts[0].cat]?.c || '#94A3B8'}"><i data-lucide="receipt"></i></span><div><b>${esc(t.rcptName || 'Struk')}</b><small>${t.parts.length} kategori · ${esc(t.parts.map((x) => CATS[x.cat]?.n || x.cat).join(', '))}</small></div><em class="m out">−${rp(t.parts.reduce((a, x) => a + x.amount, 0))}</em></div>`;
-    const c = t.type === 'tf' ? { n: 'Transfer', c: '#94A3B8', i: 'arrow-left-right' } : CATS[t.cat] || CATS.lain;
-    const sign = t.type === 'in' ? '+' : t.type === 'out' ? '−' : '';
-    return `<div class="dk-dd-row"><span class="ic" style="--c:${c.c}"><i data-lucide="${c.i}"></i></span><div><b>${t.fixed ? '<i data-lucide="lock" class="fx-ic"></i>' : ''}${esc(t.note)}</b><small>${esc(t.type === 'tf' ? 'Transfer' : `${c.n} · ${t.sub}`)}${t.type === 'tf' && list.find((x) => x.feeOf === t.id) ? ` · + admin ${rp(list.find((x) => x.feeOf === t.id).amount)}` : ''}</small></div><em class="m ${t.type}">${sign}${rp(t.amount)}</em></div>`;
-  };
+  const f = D.dayF?.d === d ? D.dayF.v : null, shown = f ? flowList(list, f, d) : list;
+  const box = (v, l, n) => (n ? `<button class="${f === v ? 'on ' + v + '-on' : ''}" data-a="dkDayF" data-v="${v}" data-d="${d}" aria-pressed="${f === v}"><small>${l}</small><b class="m ${v}">${rp(n)}</b></button>` : `<div><small>${l}</small><b class="m ${v}">${rp(n)}</b></div>`);
   return `<div class="dk-card-h"><h3>${esc(dayLabel(d, T()))}</h3><span class="dk-sub">${esc(longDate(d))}</span></div>
-    <div class="dk-dd-sum"><div><small>Masuk</small><b class="m in">${rp(inc)}</b></div><div><small>Keluar</small><b class="m out">${rp(out)}</b></div><div><small>Transaksi</small><b>${list.length}</b></div></div>
+    <div class="dk-dd-sum">${box('in', 'Masuk', inc)}${box('out', 'Keluar', out)}<div><small>Transaksi</small><b>${list.length}</b></div></div>
     ${fx ? `<p class="dd-fx"><i data-lucide="lock"></i>Tetap ${rp(fx)} · harian ${rp(out - fx)}</p>` : ''}
-    ${list.length ? `<div class="dk-dd-list">${foldReceipts(foldFees(list)).map(row).join('')}</div>` : '<div class="dk-empty">Tidak ada transaksi pada hari ini.</div>'}`;
+    ${f ? `<div class="fw-only"><span>Hanya transaksi ${f === 'in' ? 'masuk' : 'keluar'} · ${shown.length} dari ${list.length}</span><button data-a="dkDayF" data-v="${f}" data-d="${d}">Tampilkan semua</button></div>` : ''}
+    ${list.length ? `<div class="dk-dd-list">${foldReceipts(foldFees(shown)).map((t) => rowHTML(t, { fees: list })).join('')}</div>` : '<div class="dk-empty">Tidak ada transaksi pada hari ini.</div>'}`;
 }
 function walletsStrip() {
   const ws = WL().map((w) => ({ w, b: balance(ALL(), w) })), tot = ws.reduce((s, x) => s + Math.max(0, x.b), 0) || 1;
@@ -200,7 +241,7 @@ function step(dir) {
 export function render(swap = '') {
   if (!root || !document.body.classList.contains('desk')) return;
   ensurePeriod();
-  const P = period(), cur = st(P.key), prev = st(P.prevKey, P.until);
+  const P = period(), cur = st(P.key), prev = st(P.prevKey, P.until), isIn = D.flow === 'in', mv = moves(TX(), P.key, isBroker);
   const name = store.data.settings.name;
   root.innerHTML = `<div class="dk">
     <header class="dk-top">
@@ -220,13 +261,16 @@ export function render(swap = '') {
     <div class="dk-body ${swap}">
       ${kpis(P, cur, prev)}
       <div class="dk-grid">
-        <section class="dk-card span-8">${cashflow(P, cur)}</section>
+        <section class="dk-card span-8">${isIn ? incomeTrend(P) : cashflow(P, cur)}</section>
         <section class="dk-card span-4">${composition(P, cur, prev)}</section>
-        <section class="dk-card span-4">${topCategories(P, cur, prev)}</section>
+        ${isIn ? `<section class="dk-card span-${mv.n ? 4 : 6}">${incomeUsed(P, cur)}</section><section class="dk-card span-${mv.n ? 4 : 6}">${incomeWallets(P, cur)}</section>${mv.n ? `<section class="dk-card span-4">${movesCard(P, mv)}</section>` : ''}`
+        : `<section class="dk-card span-4">${topCategories(P, cur, prev)}</section>
         <section class="dk-card span-4">${biggest(P)}</section>
-        <section class="dk-card span-4">${notes(P, cur, prev)}</section>
+        <section class="dk-card span-4">${notes(P, cur, prev)}</section>`}
+        <section class="dk-card span-${isIn || !mv.n ? 12 : 8}" id="dkAll">${allCard(P)}</section>
+        ${!isIn && mv.n ? `<section class="dk-card span-4">${movesCard(P, mv)}</section>` : ''}
         ${D.mode === 'month' ? `<section class="dk-card span-8" id="dkCal">${calendarCard(D.mk)}</section><section class="dk-card span-4 dk-dd" id="dkDay">${dayPanel(D.mk)}</section>` : ''}
-        ${feeSummary(TX(), P.key).n ? `<section class="dk-card span-8">${walletsStrip()}</section><section class="dk-card span-4">${feeCard(P)}</section>` : `<section class="dk-card span-12">${walletsStrip()}</section>`}
+        ${!isIn && feeSummary(TX(), P.key).n ? `<section class="dk-card span-8">${walletsStrip()}</section><section class="dk-card span-4">${feeCard(P)}</section>` : `<section class="dk-card span-12">${walletsStrip()}</section>`}
       </div>
     </div>
     <footer class="dk-foot">Panah ← → untuk ganti periode · tombol Presentasi untuk layar penuh · data dari perangkat ini</footer>
@@ -253,7 +297,7 @@ function countUp(el) {
 const SLIDES = ['Ringkasan', 'Ke mana uang pergi', 'Arus kas', 'Kategori & pengeluaran terbesar', 'Catatan perencana keuangan'];
 function presentHTML(P, cur, prev) {
   const body = [
-    kpis(P, cur, prev),
+    kpis(P, cur, prev, true),
     `<div class="dk-card">${composition(P, cur, prev, true)}</div>`,
     `<div class="dk-card">${cashflow(P, cur, true)}</div>`,
     `<div class="dk-grid"><div class="dk-card span-6">${topCategories(P, cur, prev, true)}</div><div class="dk-card span-6">${biggest(P, true)}</div></div>`,
@@ -300,6 +344,7 @@ export function deskShow(t) {
   if (t.mode === 'year') { if (!years.includes(t.year)) return false; D.mode = 'year'; D.year = t.year; }
   else { if (!months.includes(t.mk)) return false; D.mode = 'month'; D.mk = t.mk; D.day = t.day || null; D.calPick = false; }
   D.cat = t.cat && CATS[t.cat] ? t.cat : null;
+  if (D.cat) D.flow = CATS[D.cat].inc ? 'in' : 'out';
   document.body.classList.remove('phone-open');
   render('swap-l');
   const el = t.day ? $('dkCal') : root.querySelector('.dk-body');
@@ -308,6 +353,8 @@ export function deskShow(t) {
 }
 export function closePhone() { if (!document.body.classList.contains('phone-open')) return; document.body.classList.remove('phone-open'); render(); }
 
+/** Bring the full list into view. */
+function toAll() { $('dkAll')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }); }
 function redrawCal() {
   const c = $('dkCal'), p = $('dkDay'); if (!c || !p) return;
   c.innerHTML = calendarCard(D.mk); p.innerHTML = dayPanel(D.mk); api.icons();
@@ -324,6 +371,10 @@ export function initDesk(a: Api) {
       case 'dkMode': D.mode = d.v; D.cat = null; render(); break;
       case 'dkStep': step(Number(d.d)); break;
       case 'dkCat': D.cat = d.cat || null; render(); break;
+      case 'dkFlow': if (D.flow !== d.v) { D.flow = d.v; D.cat = null; render(); } else if (d.go) toAll(); break;
+      case 'dkFlowAll': if (D.flow !== d.v) { D.flow = d.v; D.cat = null; render(); } toAll(); break;
+      case 'dkSort': { D.sort = d.v; const c = $('dkAll'); if (c) { c.innerHTML = allCard(period()); api.icons(); } break; }
+      case 'dkDayF': { D.dayF = D.dayF?.d === d.d && D.dayF.v === d.v ? null : { d: d.d, v: d.v }; const p = $('dkDay'); if (p) { p.innerHTML = dayPanel(D.mk); api.icons(); } break; }
       case 'dkHide': { const hid = !root.classList.contains('hid'); root.classList.toggle('hid', hid); document.getElementById('app')?.classList.toggle('hid', hid); document.getElementById('dw')?.classList.toggle('hid', hid); render(); break; }
       case 'dkPhone': openPhone(); break;
       case 'dkDwit': api.dwit?.(); break;

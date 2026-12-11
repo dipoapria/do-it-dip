@@ -102,6 +102,14 @@ Mencatat beberapa buah dari barang yang sama, atau beberapa barang berbeda, dala
 | Perbaiki saldo tanpa transaksi | permintaan | ✅ *Ubah dompet* → *Saldo sekarang*: ketik uang yang sebenarnya, saldo awal digeser di belakang layar; tidak ada transaksi baru, Rekap tidak berubah, jejaknya di riwayat Cocokkan saldo ("Koreksi catatan: … → …"). Tombol *Hapus N baris Selisih saldo* membersihkan baris lama dari Cocokkan saldo tanpa mengubah saldo |
 | Hapus dompet yang sudah dipakai | permintaan | ✅ Tiga cara: pindahkan transaksinya (saldo dompet tujuan tetap atau digabung), hapus dompetnya saja (catatan tetap, "ShopeePay (dihapus)"), atau hapus beserta transaksinya (saldo dompet lain tetap; transaksi utang/investasi dipertahankan). Jadwal berulang dan kupon wajib diberi dompet pengganti; ringkasan dampak dulu, lalu bisa diurungkan 10 detik |
 
+## Uang masuk, uang keluar, dan transfer
+
+| Fitur | Sumber | Status |
+|---|---|---|
+| Masuk & Keluar bisa dipencet | permintaan | ✅ Di Beranda, kalender, dan tiap dompet: membuka ringkasan dari bawah (total, saringan kategori, urut Terbaru/Terbesar, tombol ke Rekap). Di Rincian per hari: menyaring daftar hari itu. Jumlah daftarnya selalu sama dengan angka yang dipencet |
+| Rekap versi Masuk | permintaan | ✅ Kotak Masuk/Keluar dan tombol di kartu donat mengganti seluruh Rekap: "Dari mana uang datang?", dibanding bulan lain + 6 bulan terakhir, sudah terpakai berapa, masuk ke dompet mana, semua transaksi masuk. Selalu mulai dari Keluar saat aplikasi dibuka. Sama di laptop |
+| Kartu Transfer & top up | permintaan | ✅ Berapa kali dan berapa jumlahnya per rute (transfer antar dompet, tarik tunai, top up), tanpa mengubah total Masuk/Keluar. Utang, investasi, dan kas sekuritas tidak ikut |
+
 ## Keamanan & data
 
 | Fitur | Sumber | Status |
@@ -133,6 +141,7 @@ Mencatat beberapa buah dari barang yang sama, atau beberapa barang berbeda, dala
 - **Deposito & SBN:** src/invfixed.ts (jadwal bunga/kupon, jatuh tempo, perpanjangan, pemindahan data lama; dites). Deposito = unit pokok × harga 1, SBN = unit nominal × harga pecahan dari 100%. Bunga otomatis memakai id tetap `ix-<aset>-<tanggal>` dan `paidTo` di aset; bunga yang ditambahkan ke pokok = pemasukan ke dompet semu `inv:<id>`. Kode tampilan berawalan `ix`.
 - **Kategori:** `CATS` dibangun ulang dari `BASE_CATS` + `settings.catEdits` oleh `applyCatEdits` (model.ts), dipanggil saat load dan `store.setCatEdits`. Kategori buatan sendiri berkunci `c-…`; yang masih dipakai transaksi hanya boleh disembunyikan, tidak dihapus. Ingatan: kunci `learned` boleh berupa frasa (parser mencocokkan yang terpanjang dulu; `learnKey`).
 - **Kata kunci & subkategori:** kamus di src/dict.ts → `applyDict(subMap, kwOff)` (model.ts) membangun `KW`/`KW_IN`; `kwBest` memilih kecocokan terpanjang. `settings.subMap` mencatat ke mana sub yang diganti nama/dipindah/digabung pergi (kata bawaan ikut), `kwOff` = kata bawaan yang dimatikan, kata sendiri = `learned`. Operasi di store.ts (`moveSub`, `addSub`, `removeSub`, `addWord`, `dropWord`). Riwayat: src/smart.ts (`buildHistory` sejak `histFrom`). Migrasi sekali di `load` saat `subMap` belum ada.
+- **Masuk/Keluar/Transfer:** hitungan di src/flow.ts (dites): `flowList` (aturannya sama dengan `stats`), `partsBy`, `incomeMonths`, `moves`. HP: `sFlow` (ringkasan, aksi `fw…`), `incomeHTML`, `movesCardHTML`, `S.flow`; laptop: `D.flow`.
 - **Biaya admin:** `Tx.feeOf` menunjuk transfernya; `store.setFee` / `feeOf`, `updateTx` dan `deleteTx`/`restoreTx` membawa biayanya. Ingatan rute di `settings.feeRoutes` (`routeKey`). Ringkasan & penyembunyian baris di src/fees.ts (dites).
 - **Cocokkan saldo:** jadwal & hitungan di src/recon.ts (dites). Penyesuaian = transaksi `adj: true` di kategori sistem `selisih`/`selisih_in` (`Category.system`: tidak muncul di pemilih & daftar kategori). Pengaturan tersinkron: `recon` (terakhir per dompet), `reconLog`, `reconSkip`, `reconAll`, `reconWeeks`.
 - **Bayar bersama:** hitungan di src/split.ts (dites); kalimat "bagi N" di parser (`Parsed.split`). `Tx.split` = {total, n}, `Tx.from` = nama pengirim. Pasangan: tabel `links` + `inbox` (supabase/setup-partner.sql, fungsi `accept_link`), cloud.ts `partnerLinks/invitePartner/acceptPartner/sendToPartner/inboxRows/answerInbox`; antrean kirim `settings.outbox` (kunci perangkat).

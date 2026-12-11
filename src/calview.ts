@@ -12,8 +12,10 @@ export function monthSums(txs, mk) {
   return { inc, out, fixed, left: inc - out };
 }
 
-export function sumsHTML(s) {
-  return `<div class="cal-sums"><div class="in"><small>Masuk</small><b class="m">${rp(s.inc)}</b></div><div class="out"><small>Keluar</small><b class="m">${rp(s.out)}</b>${s.fixed ? `<em class="m"><i data-lucide="lock"></i>tetap ${shortTxt(s.fixed)} · harian ${shortTxt(s.out - s.fixed)}</em>` : ''}</div><div><small>Sisa</small><b class="m">${rp(s.left)}</b></div></div>`;
+/** o: { act, k } makes Masuk and Keluar buttons (data-a=act, data-v=in|out, data-k=month). */
+export function sumsHTML(s, o = null) {
+  const box = (v, body) => (o ? `<button class="${v}" data-a="${o.act}" data-v="${v}" data-k="${o.k}">${body}</button>` : `<div class="${v}">${body}</div>`);
+  return `<div class="cal-sums">${box('in', `<small>Masuk</small><b class="m">${rp(s.inc)}</b>`)}${box('out', `<small>Keluar</small><b class="m">${rp(s.out)}</b>${s.fixed ? `<em class="m"><i data-lucide="lock"></i>tetap ${shortTxt(s.fixed)} · harian ${shortTxt(s.out - s.fixed)}</em>` : ''}`)}<div><small>Sisa</small><b class="m">${rp(s.left)}</b></div></div>`;
 }
 
 /**

@@ -100,7 +100,7 @@ h2.title{font-family:var(--f-display);font-weight:800;font-size:30px;letter-spac
 .od-c span{height:1.1em;line-height:1.1em;text-align:center}
 .noanim .od-c{transition:none!important}
 .hero-split{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.hero-split > div{background:rgba(255,255,255,.16);border-radius:16px;padding:10px 12px;font-size:11.5px;font-weight:600;display:flex;flex-direction:column;gap:3px;min-width:0}
+.hero-split > *{background:rgba(255,255,255,.16);border-radius:16px;padding:10px 12px;font-size:11.5px;font-weight:600;display:flex;flex-direction:column;gap:3px;min-width:0}
 .hero-split b{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-split span{display:flex;align-items:center;gap:6px;opacity:.95}
 .hero-split svg.lucide{width:14px;height:14px}
